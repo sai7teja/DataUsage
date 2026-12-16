@@ -1,0 +1,189 @@
+# ==============================================================================
+# Sanitized Production Kubernetes Manifest for n8n (Single-Node K3s / Small VM)
+# Highlights:
+#   - 2048Mi hard memory ceiling + V8 heap cap to absorb 15 MB PDF / LangChain spikes
+#   - Zero PDF / execution payload retention in SQLite + bounded 64 KB /tmp event log
+#   - Read-only / secret-injected host, webhooks, and encryption key via Secret
+# ==============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: n8n-data
+  namespace: default
+  labels:
+    app: n8n
+    component: jiofiber-automation
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  namespace: default
+  labels:
+    app: n8n
+    component: jiofiber-automation
+spec:
+  replicas: 1
+  # Recreate prevents SQLite WAL lock contention against the ReadWriteOnce PVC
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: n8n
+  template:
+    metadata:
+      labels:
+        app: n8n
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: n8n
+          image: docker.n8n.io/n8nio/n8n:1.91.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5678
+              protocol: TCP
+          env:
+            - name: N8N_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-secrets
+                  key: N8N_HOST
+            - name: N8N_PORT
+              value: "5678"
+            - name: N8N_PROTOCOL
+              value: "https"
+            - name: WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-secrets
+                  key: WEBHOOK_URL
+            - name: N8N_EDITOR_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-secrets
+                  key: WEBHOOK_URL
+            - name: N8N_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-secrets
+                  key: N8N_ENCRYPTION_KEY
+            - name: N8N_PROXY_HOPS
+              value: "1"
+            - name: GENERIC_TIMEZONE
+              value: "Asia/Kolkata"
+            - name: TZ
+              value: "Asia/Kolkata"
+            - name: NODE_OPTIONS
+              value: "--max-old-space-size=1280"
+            - name: N8N_TRUST_PROXY
+              value: "true"
+            - name: N8N_DISABLE_PRODUCTION_MAIN_PROCESS
+              value: "false"
+            # --- Zero PDF / Binary Persistence & Aggressive SQLite Pruning ---
+            - name: EXECUTIONS_DATA_SAVE_ON_ERROR
+              value: "none"
+            - name: EXECUTIONS_DATA_SAVE_ON_SUCCESS
+              value: "none"
+            - name: EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS
+              value: "false"
+            - name: EXECUTIONS_DATA_PRUNE
+              value: "true"
+            - name: EXECUTIONS_DATA_MAX_AGE
+              value: "1"
+            - name: EXECUTIONS_DATA_MAX_COUNT
+              value: "10"
+            - name: EXECUTIONS_DATA_PRUNE_MAX_COUNT
+              value: "10"
+            - name: EXECUTIONS_DATA_HARD_DELETE_BUFFER
+              value: "0"
+            - name: EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL
+              value: "1"
+            - name: N8N_EVENTBUS_LOGWRITER_LOGFULLPATH
+              value: "/tmp/n8nEventLog.log"
+            - name: N8N_EVENTBUS_LOGWRITER_KEEPFILES
+              value: "1"
+            - name: N8N_EVENTBUS_LOGWRITER_MAXFILESIZEINKB
+              value: "64"
+            - name: DB_SQLITE_VACUUM_ON_STARTUP
+              value: "true"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "384Mi"
+            limits:
+              cpu: "800m"
+              memory: "2048Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5678
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz/readiness
+              port: 5678
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: n8n-storage
+              mountPath: /home/node/.n8n
+      volumes:
+        - name: n8n-storage
+          persistentVolumeClaim:
+            claimName: n8n-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: n8n
+  namespace: default
+  labels:
+    app: n8n
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 5678
+      protocol: TCP
+  selector:
+    app: n8n
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: n8n
+  namespace: default
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - n8n.example.com
+      secretName: n8n-tls
+  rules:
+    - host: n8n.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: n8n
+                port:
+                  number: 80

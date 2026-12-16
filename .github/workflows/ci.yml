@@ -1,0 +1,76 @@
+name: CI Validation & Security Hygiene
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret & PII Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  lint-and-test:
+    name: Lint, Unit Tests & Workflow Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            pyproject.toml
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install --no-deps -e .
+
+      - name: Run Ruff linter
+        run: ruff check src tests
+
+      - name: Run Pytest suite
+        run: pytest -v
+
+      - name: Validate n8n workflow templates
+        run: datausage-workflows validate --workflows-dir workflows
+
+      - name: Smoke-test local workflow rendering
+        run: |
+          cat <<'EOF' > "${RUNNER_TEMP}/ci.env"
+          OWNER_TELEGRAM_ID=999888777
+          TELEGRAM_WEBHOOK_UUID=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
+          GCP_PROJECT_ID=example-analytics-proj
+          BQ_DATASET=broadband_prod
+          GOOGLE_SHEET_ID=1ExampleSpreadsheetIdForCiValidationOnly987654
+          SUBWORKFLOW_ID=subwfCiValidation01
+          EOF
+          datausage-workflows render \
+            --workflows-dir workflows \
+            --env-file "${RUNNER_TEMP}/ci.env" \
+            --out-dir "${RUNNER_TEMP}/rendered"
+          test -f "${RUNNER_TEMP}/rendered/jiofiber-smart-telegram-bot.rendered.json"
+          test -f "${RUNNER_TEMP}/rendered/jiofiber-pdf-to-complete-json.rendered.json"

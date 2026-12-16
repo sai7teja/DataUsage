@@ -1,0 +1,35 @@
+# ==============================================================================
+# Secrets, Keys, Bills & Rendered Workflow Exports (NEVER commit to public repo)
+# ==============================================================================
+.env
+.env.*
+!*.env.example
+workflows/*.rendered.json
+dist/
+build/
+*.pdf
+*key*.json
+*secret*.json
+*credentials*.json
+gcp-sa-*.json
+service-account-*.json
+*.pem
+*.key
+*.p12
+
+# ==============================================================================
+# Infrastructure State & Caches
+# ==============================================================================
+.terraform/
+*.tfstate*
+*.tfvars
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.egg-info/
+*.log

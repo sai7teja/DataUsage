@@ -1,0 +1,1423 @@
+{
+  "id": "__MAIN_WORKFLOW_ID__",
+  "name": "JioFiber Smart Telegram Bot",
+  "nodes": [
+    {
+      "id": "1446f313-cc22-4e2e-8471-8946d9825ead",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -1400,
+        300
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": false,
+          "chatIds": "__OWNER_TELEGRAM_ID__",
+          "userIds": "__OWNER_TELEGRAM_ID__"
+        }
+      },
+      "webhookId": "__TELEGRAM_WEBHOOK_UUID__",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "9cb9f7de-ef95-4cf5-b4f0-ade3e33a9ca3",
+      "name": "Verify Owner & Private Chat",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1160,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-from-id",
+              "leftValue": "={{ Number($json.message?.from?.id || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": "__OWNER_TELEGRAM_ID_NUM__"
+            },
+            {
+              "id": "check-chat-id",
+              "leftValue": "={{ Number($json.message?.chat?.id || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": "__OWNER_TELEGRAM_ID_NUM__"
+            },
+            {
+              "id": "check-private-chat",
+              "leftValue": "={{ $json.message?.chat?.type || \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "private"
+            },
+            {
+              "id": "check-not-bot",
+              "leftValue": "={{ Boolean($json.message?.from?.is_bot) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ef4a4860-e41a-44a0-a344-b29313e62bf7",
+      "name": "Route Message Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -920,
+        260
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "pdf_document",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "has-document",
+                    "leftValue": "={{ $json.message?.document?.file_id || \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "command_latest",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cmd-latest",
+                    "leftValue": "={{ ($json.message?.text || \"\").trim() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    },
+                    "rightValue": "^\\/(latest|stats|summary)\\b"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "command_help",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cmd-help",
+                    "leftValue": "={{ ($json.message?.text || \"\").trim() }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    },
+                    "rightValue": "^\\/(start|help)\\b"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unsupported"
+        }
+      }
+    },
+    {
+      "id": "5fe09ead-df99-4877-b8cc-6ea65e3ae81a",
+      "name": "Validate PDF Size & Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -660,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-pdf-ext-or-mime",
+              "leftValue": "={{ (($json.message?.document?.mime_type || \"\") + \"|\" + ($json.message?.document?.file_name || \"\")).toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "(application\\/pdf|\\.pdf$)"
+            },
+            {
+              "id": "check-size-min",
+              "leftValue": "={{ Number($json.message?.document?.file_size || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            },
+            {
+              "id": "check-size-max",
+              "leftValue": "={{ Number($json.message?.document?.file_size || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              },
+              "rightValue": 15728640
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8f4cc3f3-ff92-4b7a-88a3-b231bfefa7b5",
+      "name": "Send Typing Action",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -420,
+        -40
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendChatAction",
+        "chatId": "={{ String($(\"Telegram Trigger\").item.json.message.chat.id) }}",
+        "action": "typing"
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "9496e4f5-f36c-48ca-b5eb-f4b50e325f35",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "cbce5789-5588-47c3-ab5e-e394bf329855",
+      "name": "Send Processing Status",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        -40
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ String($(\"Telegram Trigger\").item.json.message.chat.id) }}",
+        "text": "=⏳ Extracting <b>{{ $(\"Telegram Trigger\").item.json.message.document.file_name || \"bill.pdf\" }}</b> via FreeLLMAPI (~25s)...",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ Number($(\"Telegram Trigger\").item.json.message.message_id) }}"
+        }
+      },
+      "webhookId": "718ef6f3-a0e4-4bac-bd64-b6748eb41a85",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "4fc71d88-bd1d-417f-87e5-fa4cab40a639",
+      "name": "Download PDF File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        20,
+        -40
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "get",
+        "fileId": "={{ $(\"Telegram Trigger\").item.json.message.document.file_id }}",
+        "download": true,
+        "additionalFields": {
+          "mimeType": "application/pdf"
+        }
+      },
+      "webhookId": "247d6c90-0b7a-4b1a-a729-1fc6752aae43",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "17a6aa37-8d0d-4c59-a724-c7a88c33a8fc",
+      "name": "Attach PDF Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst trig = $('Telegram Trigger').first().json;\nconst statusRes = $('Send Processing Status').first().json;\nconst doc = trig.message && trig.message.document ? trig.message.document : {};\nconst binaries = item.binary || {};\nconst keys = Object.keys(binaries);\nif (keys.length === 0) throw new Error('Telegram file download did not yield binary PDF data.');\nconst pdfBin = Object.assign({}, binaries.data || binaries[keys[0]]);\npdfBin.fileName = doc.file_name || pdfBin.fileName || 'jiofiber_bill.pdf';\nreturn [{\n  json: {\n    telegramFileName: pdfBin.fileName,\n    chatId: String(trig.message.chat.id),\n    statusMessageId: Number(statusRes.result && statusRes.result.message_id),\n  },\n  binary: { data: pdfBin },\n}];"
+      }
+    },
+    {
+      "id": "08684750-ce18-4464-b4b8-1e879fdd128b",
+      "name": "Extract JioFiber Bill JSON",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        -40
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__SUBWORKFLOW_ID__",
+          "cachedResultName": "JioFiber PDF to Complete JSON"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "e282f392-b34c-4fc8-83ef-5eeb47002621",
+      "name": "Transform & Build SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const bill = $input.first().json;\nconst ctx = $('Attach PDF Metadata').first().json;\nconst months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };\nfunction toIsoDate(s) {\n  if (!s) return null;\n  const v = String(s).trim();\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(v)) return v;\n  const m = v.match(/^(\\d{1,2})[-\\s]([A-Za-z]{3})[-\\s,]\\s*(\\d{4})$/);\n  if (!m) return null;\n  const mm = months[m[2].toLowerCase()];\n  if (!mm) return null;\n  return `${m[3]}-${mm}-${m[1].padStart(2, '0')}`;\n}\nfunction num(v, d = 0) { const n = Number(v); return Number.isFinite(n) ? n : d; }\nfunction escSqlStr(s) { return s == null ? 'NULL' : `'${String(s).replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\")}'`; }\nfunction sqlDate(d) { return d ? `DATE ${escSqlStr(d)}` : 'CAST(NULL AS DATE)'; }\nfunction sqlFloat(v) { return v == null || !Number.isFinite(Number(v)) ? 'CAST(NULL AS FLOAT64)' : String(Number(v)); }\nfunction sqlInt(v) { return v == null || !Number.isFinite(Number(v)) ? 'CAST(NULL AS INT64)' : String(Math.round(Number(v))); }\nconst st = bill.statement_summary || {};\nconst rawStmt = String(st.statement_number || '').trim();\nif (!/^[A-Za-z0-9_-]{3,40}$/.test(rawStmt)) throw new Error('Invalid or missing statement_number: ' + rawStmt);\nconst ap = st.account_payable || {};\nconst conn = ap.connectivity_services || {};\nconst plat = ap.platform_services || {};\nconst comb = ap.combined_total || {};\nconst ct = bill.charges_and_taxes || {};\nconst ctConn = ct.connectivity_services || {};\nconst ctPlat = ct.platform_services || {};\nconst plan = bill.plan_details || {};\nconst planCode = String(plan.plan_code || (plan.description && String(plan.description).includes(':') ? String(plan.description).split(':')[0] : '') || '').trim();\nconst us = bill.usage_summary || {};\nconst sumTab = us.summary_table || {};\nconst payHist = bill.payment_and_bill_history || {};\nconst payPeriod = payHist.payment_in_billing_period || {};\nconst supp = (bill.corporate_and_tax_metadata && bill.corporate_and_tax_metadata.support_contacts) || {};\nconst usageFrom = toIsoDate(st.usage_period && st.usage_period.from);\nconst usageTo = toIsoDate(st.usage_period && st.usage_period.to);\nconst stmtDate = toIsoDate(st.statement_date);\nconst cycleDate = toIsoDate(st.billing_cycle_date);\nconst dueDate = toIsoDate(st.due_date);\nconst refDate = usageTo || usageFrom || stmtDate;\nconst mName = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];\nlet billMonth = 'UNKNOWN';\nif (refDate) {\n  const p = refDate.split('-');\n  billMonth = `${mName[Number(p[1]) - 1]}-${p[0]}`;\n}\nconst fupGb = num(supp.fup_threshold_gb, 3300) || 3300;\nconst dataVolGb = num(sumTab.data_volume_gb, 0);\nconst connPay = num(conn.current_month_payable, 0);\nconst platPay = num(plat.current_month_payable, 0);\nconst combPay = num(comb.current_month_payable, connPay + platPay);\nconst totalPay = num(comb.total_amount_payable, combPay);\nconst weeks = Array.isArray(us.weekly_data_breakdown) ? us.weekly_data_breakdown : [];\nconst dailyMap = new Map();\nfor (const w of weeks) {\n  const dv = w.daily_volumes_gb || {};\n  for (const [rawD, rawGb] of Object.entries(dv)) {\n    const iso = toIsoDate(rawD);\n    if (!iso) continue;\n    const gb = num(rawGb, 0);\n    const prev = dailyMap.get(iso);\n    dailyMap.set(iso, {\n      row_key: `${rawStmt}_${iso}`,\n      statement_number: rawStmt,\n      usage_date: iso,\n      usage_month: iso.slice(0, 7),\n      week_period: String(w.period || ''),\n      data_gb: prev ? Number((prev.data_gb + gb).toFixed(3)) : Number(gb.toFixed(3)),\n      plan_code: planCode,\n      fup_threshold_gb: fupGb,\n    });\n  }\n}\nconst dailyRows = Array.from(dailyMap.values()).sort((a, b) => a.usage_date.localeCompare(b.usage_date));\nconst dailySumGb = Number(dailyRows.reduce((s, r) => s + r.data_gb, 0).toFixed(3));\nlet peakDayDate = null;\nlet peakDayGb = 0;\nfor (const r of dailyRows) { if (r.data_gb > peakDayGb) { peakDayGb = r.data_gb; peakDayDate = r.usage_date; } }\nconst fupPct = fupGb > 0 ? Number(((dataVolGb / fupGb) * 100).toFixed(2)) : 0;\nconst costPerGb = dataVolGb > 0 ? Number((totalPay / dataVolGb).toFixed(2)) : 0;\nconst avgDailyGb = dailyRows.length > 0 ? Number((dataVolGb / dailyRows.length).toFixed(2)) : 0;\nconst sessionCount = num(us.itemised_sessions_total_mb && us.itemised_sessions_total_mb.session_count, Array.isArray(us.itemised_data_sessions) ? us.itemised_data_sessions.length : 0);\nconst warnings = [];\nif (Math.abs((connPay + platPay) - combPay) > 1.0) warnings.push(`Connectivity (${connPay}) + Platform (${platPay}) != Combined (${combPay})`);\nconst usageToleranceGb = Math.max(10.0, dataVolGb * 0.03);\nif (dailyRows.length > 0 && Math.abs(dailySumGb - dataVolGb) > usageToleranceGb) warnings.push(`Daily sum (${dailySumGb} GB) differs from summary (${dataVolGb} GB)`);\nconst mathWarning = warnings.length ? warnings.join('; ') : null;\nconst sourceFilename = String((bill.file_metadata && bill.file_metadata.filename) || ctx.telegramFileName || 'jiofiber_bill.pdf');\nconst checkDupSql = `SELECT COUNT(1) AS existing_count, MAX(CAST(ingested_at AS STRING)) AS last_ingested_at FROM \\`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills\\` WHERE statement_number = ${escSqlStr(rawStmt)}`;\nconst mergeBillSql = [\n  'MERGE `__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills` T USING (SELECT',\n  `  ${escSqlStr(rawStmt)} AS statement_number,`,\n  `  ${sqlDate(stmtDate)} AS statement_date,`,\n  `  ${sqlDate(cycleDate)} AS billing_cycle_date,`,\n  `  ${sqlDate(dueDate)} AS due_date,`,\n  `  ${sqlDate(usageFrom)} AS usage_from,`,\n  `  ${sqlDate(usageTo)} AS usage_to,`,\n  `  ${escSqlStr(billMonth)} AS bill_month,`,\n  `  ${escSqlStr(planCode)} AS plan_code,`,\n  `  ${sqlFloat(plan.base_monthly_rental_inr)} AS base_monthly_rental_inr,`,\n  `  ${sqlFloat(connPay)} AS connectivity_payable_inr,`,\n  `  ${sqlFloat(ctConn.monthly_taxable_plan_charges)} AS connectivity_taxable_inr,`,\n  `  ${sqlFloat(ctConn.total_taxes)} AS connectivity_tax_inr,`,\n  `  ${sqlFloat(platPay)} AS platform_payable_inr,`,\n  `  ${sqlFloat(ctPlat.monthly_taxable_plan_charges)} AS platform_taxable_inr,`,\n  `  ${sqlFloat(ctPlat.total_taxes)} AS platform_tax_inr,`,\n  `  ${sqlFloat(combPay)} AS combined_month_payable_inr,`,\n  `  ${sqlFloat(totalPay)} AS total_amount_payable_inr,`,\n  `  ${sqlFloat(comb.payment_received)} AS payment_received_inr,`,\n  `  ${escSqlStr(payPeriod.transaction_mode || '')} AS payment_mode,`,\n  `  ${sqlFloat(dataVolGb)} AS data_volume_gb,`,\n  `  ${sqlFloat(dailySumGb)} AS daily_sum_gb,`,\n  `  ${sqlFloat(fupGb)} AS fup_threshold_gb,`,\n  `  ${sqlFloat(fupPct)} AS fup_utilization_pct,`,\n  `  ${sqlFloat(costPerGb)} AS effective_cost_per_gb_inr,`,\n  `  ${sqlFloat(avgDailyGb)} AS avg_daily_gb,`,\n  `  ${sqlDate(peakDayDate)} AS peak_day_date,`,\n  `  ${sqlFloat(peakDayGb)} AS peak_day_gb,`,\n  `  ${sqlInt(sessionCount)} AS session_count,`,\n  `  ${escSqlStr(sourceFilename)} AS source_filename,`,\n  `  ${mathWarning ? escSqlStr(mathWarning) : 'CAST(NULL AS STRING)'} AS math_warning,`,\n  '  CURRENT_TIMESTAMP() AS ingested_at',\n  ') S ON T.statement_number = S.statement_number',\n  'WHEN MATCHED THEN UPDATE SET statement_date=S.statement_date, billing_cycle_date=S.billing_cycle_date, due_date=S.due_date, usage_from=S.usage_from, usage_to=S.usage_to, bill_month=S.bill_month, plan_code=S.plan_code, base_monthly_rental_inr=S.base_monthly_rental_inr, connectivity_payable_inr=S.connectivity_payable_inr, connectivity_taxable_inr=S.connectivity_taxable_inr, connectivity_tax_inr=S.connectivity_tax_inr, platform_payable_inr=S.platform_payable_inr, platform_taxable_inr=S.platform_taxable_inr, platform_tax_inr=S.platform_tax_inr, combined_month_payable_inr=S.combined_month_payable_inr, total_amount_payable_inr=S.total_amount_payable_inr, payment_received_inr=S.payment_received_inr, payment_mode=S.payment_mode, data_volume_gb=S.data_volume_gb, daily_sum_gb=S.daily_sum_gb, fup_threshold_gb=S.fup_threshold_gb, fup_utilization_pct=S.fup_utilization_pct, effective_cost_per_gb_inr=S.effective_cost_per_gb_inr, avg_daily_gb=S.avg_daily_gb, peak_day_date=S.peak_day_date, peak_day_gb=S.peak_day_gb, session_count=S.session_count, source_filename=S.source_filename, math_warning=S.math_warning, ingested_at=S.ingested_at',\n  'WHEN NOT MATCHED THEN INSERT (statement_number, statement_date, billing_cycle_date, due_date, usage_from, usage_to, bill_month, plan_code, base_monthly_rental_inr, connectivity_payable_inr, connectivity_taxable_inr, connectivity_tax_inr, platform_payable_inr, platform_taxable_inr, platform_tax_inr, combined_month_payable_inr, total_amount_payable_inr, payment_received_inr, payment_mode, data_volume_gb, daily_sum_gb, fup_threshold_gb, fup_utilization_pct, effective_cost_per_gb_inr, avg_daily_gb, peak_day_date, peak_day_gb, session_count, source_filename, math_warning, ingested_at) VALUES (S.statement_number, S.statement_date, S.billing_cycle_date, S.due_date, S.usage_from, S.usage_to, S.bill_month, S.plan_code, S.base_monthly_rental_inr, S.connectivity_payable_inr, S.connectivity_taxable_inr, S.connectivity_tax_inr, S.platform_payable_inr, S.platform_taxable_inr, S.platform_tax_inr, S.combined_month_payable_inr, S.total_amount_payable_inr, S.payment_received_inr, S.payment_mode, S.data_volume_gb, S.daily_sum_gb, S.fup_threshold_gb, S.fup_utilization_pct, S.effective_cost_per_gb_inr, S.avg_daily_gb, S.peak_day_date, S.peak_day_gb, S.session_count, S.source_filename, S.math_warning, S.ingested_at)'\n].join('\\n');\nlet mergeDailySql = 'SELECT 0 AS rows_merged';\nif (dailyRows.length > 0) {\n  const structs = dailyRows.map(r => `STRUCT(${escSqlStr(r.statement_number)} AS statement_number, ${sqlDate(r.usage_date)} AS usage_date, ${escSqlStr(r.usage_month)} AS usage_month, ${escSqlStr(r.week_period)} AS week_period, ${sqlFloat(r.data_gb)} AS data_gb, ${escSqlStr(r.plan_code)} AS plan_code, ${sqlFloat(r.fup_threshold_gb)} AS fup_threshold_gb, CURRENT_TIMESTAMP() AS ingested_at)`).join(',\\n    ');\n  mergeDailySql = `MERGE \\`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_daily_usage\\` T USING (SELECT * FROM UNNEST([\\n    ${structs}\\n  ])) S ON T.statement_number = S.statement_number AND T.usage_date = S.usage_date WHEN MATCHED THEN UPDATE SET usage_month=S.usage_month, week_period=S.week_period, data_gb=S.data_gb, plan_code=S.plan_code, fup_threshold_gb=S.fup_threshold_gb, ingested_at=S.ingested_at WHEN NOT MATCHED THEN INSERT (statement_number, usage_date, usage_month, week_period, data_gb, plan_code, fup_threshold_gb, ingested_at) VALUES (S.statement_number, S.usage_date, S.usage_month, S.week_period, S.data_gb, S.plan_code, S.fup_threshold_gb, S.ingested_at)`;\n}\nconst nowIso = new Date().toISOString();\nconst billSheetRow = {\n  statement_number: rawStmt,\n  bill_month: billMonth,\n  statement_date: stmtDate || '',\n  due_date: dueDate || '',\n  usage_from: usageFrom || '',\n  usage_to: usageTo || '',\n  plan_code: planCode,\n  base_monthly_rental_inr: num(plan.base_monthly_rental_inr, 0),\n  connectivity_payable_inr: connPay,\n  platform_payable_inr: platPay,\n  total_amount_payable_inr: totalPay,\n  data_volume_gb: dataVolGb,\n  daily_sum_gb: dailySumGb,\n  fup_threshold_gb: fupGb,\n  fup_utilization_pct: fupPct,\n  effective_cost_per_gb_inr: costPerGb,\n  avg_daily_gb: avgDailyGb,\n  peak_day_date: peakDayDate || '',\n  peak_day_gb: peakDayGb,\n  session_count: sessionCount,\n  payment_mode: String(payPeriod.transaction_mode || ''),\n  source_filename: sourceFilename,\n  math_warning: mathWarning || '',\n  ingested_at: nowIso,\n};\nreturn [{\n  json: {\n    chatId: ctx.chatId,\n    statusMessageId: ctx.statusMessageId,\n    statement_number: rawStmt,\n    bill_month: billMonth,\n    usage_from: usageFrom || 'N/A',\n    usage_to: usageTo || 'N/A',\n    plan_code: planCode,\n    data_volume_gb: dataVolGb,\n    daily_sum_gb: dailySumGb,\n    fup_threshold_gb: fupGb,\n    fup_utilization_pct: fupPct,\n    total_amount_payable_inr: totalPay,\n    effective_cost_per_gb_inr: costPerGb,\n    avg_daily_gb: avgDailyGb,\n    peak_day_date: peakDayDate || 'N/A',\n    peak_day_gb: peakDayGb,\n    daily_days_count: dailyRows.length,\n    has_math_warning: Boolean(mathWarning),\n    math_warning: mathWarning || '',\n    checkDupSql,\n    mergeBillSql,\n    mergeDailySql,\n    billSheetRow,\n    dailySheetRows: dailyRows.map(r => Object.assign({}, r, { ingested_at: nowIso })),\n  }\n}];"
+      }
+    },
+    {
+      "id": "eef9b559-8dd2-4ce3-94db-2e5e6a26a85b",
+      "name": "Check Duplicate in BigQuery",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "database",
+        "operation": "executeQuery",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GCP_PROJECT_ID__"
+        },
+        "sqlQuery": "{{ $json.checkDupSql }}",
+        "options": {
+          "location": "US",
+          "returnAsNumbers": true
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "fae4438e-0630-401c-8a99-618bc4ce5d5a",
+      "name": "Evaluate Duplicate or Warning",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const bqRes = $input.first().json || {};\nconst data = $('Transform & Build SQL').first().json;\nconst existingCount = Number(bqRes.existing_count || 0);\nconst isDup = existingCount > 0;\nconst reasons = [];\nif (isDup) reasons.push(`Statement #${data.statement_number} already exists in BigQuery (last saved ${bqRes.last_ingested_at || 'earlier'}).`);\nif (data.has_math_warning) reasons.push(`Math check notice: ${data.math_warning}.`);\nconst needsConfirm = reasons.length > 0;\nconst promptText = [\n  `⚠️ Confirmation Required (${isDup ? 'Duplicate Bill' : 'Math Check'})`,\n  '',\n  reasons.join('\\n'),\n  '',\n  `Stmt #${data.statement_number} | ${data.usage_from} -> ${data.usage_to}`,\n  `Usage: ${data.data_volume_gb} GB (${data.daily_days_count} daily rows) | Payable: ₹${data.total_amount_payable_inr}`,\n  '',\n  'Overwrite/Save to Google Sheets & BigQuery?'\n].join('\\n');\nreturn [{ json: Object.assign({}, data, { is_duplicate: isDup, needs_confirm: needsConfirm, confirm_prompt: promptText }) }];"
+      }
+    },
+    {
+      "id": "4bd39e7d-2cfb-4729-b177-0979708cab8a",
+      "name": "Needs User Confirmation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-needs-confirm",
+              "leftValue": "={{ Boolean($json.needs_confirm) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f061b367-dc17-4739-a102-edc2c9219136",
+      "name": "Ask Confirm Overwrite",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        -180
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "chatId": "={{ $(\"Evaluate Duplicate or Warning\").item.json.chatId }}",
+        "message": "={{ $(\"Evaluate Duplicate or Warning\").item.json.confirm_prompt }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Save / Overwrite",
+            "disapproveLabel": "❌ Cancel"
+          }
+        },
+        "chatApproval": true,
+        "approverIds": "__OWNER_TELEGRAM_ID__",
+        "unauthorizedReplyText": "Unauthorized.",
+        "postDecisionBehavior": "showOutcome",
+        "options": {
+          "appendAttribution": false,
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 30,
+              "resumeUnit": "minutes"
+            }
+          }
+        }
+      },
+      "webhookId": "0961ef77-3a6d-4398-abb5-5cb61ab799e5",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "76bc0f05-673e-4571-ada5-5952e20cb38a",
+      "name": "Was Overwrite Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-approved",
+              "leftValue": "={{ Boolean($json.data?.approved) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "152c700e-50fd-4025-b97c-e37dd0e5b108",
+      "name": "Proceed to Sync",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -40
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a4f10998-7d88-411b-abab-0c6ef0990e36",
+      "name": "Update Status Cancelled",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        -300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $(\"Evaluate Duplicate or Warning\").item.json.chatId }}",
+        "messageId": "={{ String($(\"Evaluate Duplicate or Warning\").item.json.statusMessageId) }}",
+        "text": "=❌ Cancelled saving <b>Stmt #{{ $(\"Evaluate Duplicate or Warning\").item.json.statement_number }}</b>. Existing BigQuery & Google Sheets records untouched.",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "76961a50-a4f8-47a1-86d6-bbb7857cb072",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "ca8aaf54-67a1-4fd1-8c25-a8af20bab8ec",
+      "name": "Reply Invalid Attachment",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -420,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ String($(\"Telegram Trigger\").item.json.message.chat.id) }}",
+        "text": "=⚠️ Please send a valid <b>PDF</b> JioFiber bill under 15 MB.\nReceived: <code>{{ $json.message?.document?.file_name || \"unknown\" }}</code> ({{ $json.message?.document?.mime_type || \"unknown type\" }}, {{ Math.round(($json.message?.document?.file_size || 0) / 1024) }} KB)",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ Number($(\"Telegram Trigger\").item.json.message.message_id) }}"
+        }
+      },
+      "webhookId": "a0710c0b-ce1a-4b1d-9501-d459fa69a5df",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "e58439b6-25da-4ae3-a24e-a75d9e197182",
+      "name": "Query Recent Bills",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.2,
+      "position": [
+        -660,
+        340
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "database",
+        "operation": "executeQuery",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GCP_PROJECT_ID__"
+        },
+        "sqlQuery": "SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, plan_code, data_volume_gb, fup_utilization_pct, total_amount_payable_inr, effective_cost_per_gb_inr FROM `__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills` ORDER BY usage_to DESC LIMIT 6",
+        "options": {
+          "location": "US",
+          "returnAsNumbers": true
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "fab17e1b-cb2b-46b3-b417-bd375652024c",
+      "name": "Format Stats Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -420,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.statement_number);\nconst chatId = String($('Telegram Trigger').first().json.message.chat.id);\nif (rows.length === 0) {\n  return [{ json: { chatId, text: '📭 <b>No JioFiber bills logged yet.</b>\\nSend me any JioFiber PDF bill (as a File/Document) to extract & sync to Google Sheets + BigQuery.' } }];\n}\nconst lines = rows.map((r, idx) => `${idx === 0 ? '🟢' : '▫️'} <b>${r.bill_month}</b> (#${r.statement_number}): <b>${r.data_volume_gb} GB</b> (${r.fup_utilization_pct}% FUP) | <b>₹${r.total_amount_payable_inr}</b> (₹${r.effective_cost_per_gb_inr}/GB)`);\nconst totalGb = rows.reduce((s, r) => s + Number(r.data_volume_gb || 0), 0).toFixed(2);\nconst totalInr = rows.reduce((s, r) => s + Number(r.total_amount_payable_inr || 0), 0).toFixed(2);\nreturn [{ json: { chatId, text: ['📊 <b>Recent JioFiber Bills</b>', '', ...lines, '', `Total (${rows.length} bills): <b>${totalGb} GB</b> | <b>₹${totalInr}</b>`].join('\\n') } }];"
+      }
+    },
+    {
+      "id": "841919e3-8750-4503-bd63-f44257d057ab",
+      "name": "Send Stats Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        340
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "webhookId": "b9754e84-c3cd-4ae3-91aa-95a133be4304",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "82c277da-04fa-4853-8d32-940a5d893e29",
+      "name": "Send Help Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -660,
+        500
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ String($json.message.chat.id) }}",
+        "text": "👋 <b>JioFiber Smart Bot</b>\n\nSend any <b>JioFiber PDF statement</b> (upload as File/Document) to:\n1️⃣ Extract complete bill & daily usage JSON via FreeLLMAPI\n2️⃣ Check invoice & usage math + duplicate statement guard\n3️⃣ Sync idempotently to <b>Google Sheets</b> & <b>BigQuery</b>\n\nCommands:\n• /latest — Show up to 6 most recent stored bills\n• /help — Show this message",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "403a128a-c0e2-422e-8ee9-ac59f7e4718e",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "71252f8c-7abb-44ec-a954-44663ea0d343",
+      "name": "Reply Unsupported Input",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -660,
+        660
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ String($json.message.chat.id) }}",
+        "text": "📎 Please upload a <b>JioFiber PDF bill as a File/Document</b>, or use /latest or /help.",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "2825bb1e-0e55-4739-ae74-03056196da1d",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "cf94a875-07d7-40da-9afe-8309c63566dc",
+      "name": "Upsert BigQuery Bill",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "database",
+        "operation": "executeQuery",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GCP_PROJECT_ID__"
+        },
+        "sqlQuery": "{{ $(\"Evaluate Duplicate or Warning\").first().json.mergeBillSql }}",
+        "options": {
+          "location": "US"
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "bd67731b-5978-4cec-8e77-80c1a9cb23b1",
+      "name": "Upsert BigQuery Daily Usage",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "database",
+        "operation": "executeQuery",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GCP_PROJECT_ID__"
+        },
+        "sqlQuery": "{{ $(\"Evaluate Duplicate or Warning\").first().json.mergeDailySql }}",
+        "options": {
+          "location": "US"
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "1cce160d-3da9-490b-ba45-3b6c421f78e1",
+      "name": "Prepare Bill Sheet Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const d = $('Evaluate Duplicate or Warning').first().json;\nreturn [{ json: d.billSheetRow }];"
+      }
+    },
+    {
+      "id": "bf01ab9d-46f4-4113-8a3d-cfdb24bd644f",
+      "name": "Upsert Sheet Bills Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2860,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__",
+          "cachedResultName": "JioFiber Usage Workbook"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "JioFiber_Bills"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "statement_number"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "5a575c50-8193-47b7-b536-8f3c6a85ddfc",
+      "name": "Prepare Daily Sheet Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Evaluate Duplicate or Warning').first().json.dailySheetRows || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "dd43cb7d-b4b5-4f4b-be1b-310fa21ccc89",
+      "name": "Upsert Sheet Daily Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3300,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__",
+          "cachedResultName": "JioFiber Usage Workbook"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "JioFiber_Daily_Usage"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [
+            "row_key"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "aeaa5447-77d7-4ca7-8b13-6e88a9265493",
+      "name": "Edit Success Receipt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3520,
+        -40
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $(\"Evaluate Duplicate or Warning\").first().json.chatId }}",
+        "messageId": "={{ String($(\"Evaluate Duplicate or Warning\").first().json.statusMessageId) }}",
+        "text": "=✅ <b>JioFiber Bill Synced</b> (Stmt #{{ $(\"Evaluate Duplicate or Warning\").first().json.statement_number }})\n📅 Cycle: <b>{{ $(\"Evaluate Duplicate or Warning\").first().json.usage_from }} → {{ $(\"Evaluate Duplicate or Warning\").first().json.usage_to }}</b>\n📦 Plan: <code>{{ $(\"Evaluate Duplicate or Warning\").first().json.plan_code }}</code>\n📊 Usage: <b>{{ $(\"Evaluate Duplicate or Warning\").first().json.data_volume_gb }} GB</b> / {{ $(\"Evaluate Duplicate or Warning\").first().json.fup_threshold_gb }} GB (<b>{{ $(\"Evaluate Duplicate or Warning\").first().json.fup_utilization_pct }}%</b>)\n🔥 Peak Day: <b>{{ $(\"Evaluate Duplicate or Warning\").first().json.peak_day_date }}</b> ({{ $(\"Evaluate Duplicate or Warning\").first().json.peak_day_gb }} GB)\n💰 Payable: <b>₹{{ $(\"Evaluate Duplicate or Warning\").first().json.total_amount_payable_inr }}</b> (₹{{ $(\"Evaluate Duplicate or Warning\").first().json.effective_cost_per_gb_inr }}/GB)\n\n🗄️ BigQuery: ✅ <code>__BQ_DATASET__.jiofiber_bills</code> + {{ $(\"Evaluate Duplicate or Warning\").first().json.daily_days_count }} daily rows\n📑 Google Sheet: ✅ <code>JioFiber_Bills</code> + <code>JioFiber_Daily_Usage</code>",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "executeOnce": true,
+      "webhookId": "fe214481-df49-49b8-a30e-22131fa2fc0c",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "1321f385-beba-4ded-b418-26591ed9c1be",
+      "name": "On Bot Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1400,
+        720
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "82632b92-6170-4ba9-a8a0-14a16b149008",
+      "name": "Notify Owner on Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1160,
+        720
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "__OWNER_TELEGRAM_ID__",
+        "text": "=⚠️ <b>JioFiber Bot Error</b>\nNode: <code>{{ $json.execution?.lastNodeExecuted || \"unknown\" }}</code>\nError: <code>{{ $json.execution?.error?.message || \"Unknown failure\" }}</code>\nExecution ID: <code>{{ $json.execution?.id || \"n/a\" }}</code>",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "b77a5ded-469c-4d2f-8b83-d23390cf54f6",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "8a431736-0333-4226-9d45-ecb8b6d0643a",
+      "name": "Ensure Bills Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2520,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "JioFiber Usage Workbook",
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__"
+        },
+        "operation": "create",
+        "options": {},
+        "resource": "sheet",
+        "title": "JioFiber_Bills"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "ec1d5916-03da-4c76-b129-e9ae26c50310",
+      "name": "Ensure Daily Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2980,
+        -40
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "JioFiber Usage Workbook",
+          "mode": "id",
+          "value": "__GOOGLE_SHEET_ID__"
+        },
+        "operation": "create",
+        "options": {},
+        "resource": "sheet",
+        "title": "JioFiber_Daily_Usage"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Verify Owner & Private Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Owner & Private Chat": {
+      "main": [
+        [
+          {
+            "node": "Route Message Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Message Intent": {
+      "main": [
+        [
+          {
+            "node": "Validate PDF Size & Type",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Recent Bills",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Help Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Unsupported Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate PDF Size & Type": {
+      "main": [
+        [
+          {
+            "node": "Send Typing Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Invalid Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Typing Action": {
+      "main": [
+        [
+          {
+            "node": "Send Processing Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Processing Status": {
+      "main": [
+        [
+          {
+            "node": "Download PDF File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download PDF File": {
+      "main": [
+        [
+          {
+            "node": "Attach PDF Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach PDF Metadata": {
+      "main": [
+        [
+          {
+            "node": "Extract JioFiber Bill JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract JioFiber Bill JSON": {
+      "main": [
+        [
+          {
+            "node": "Transform & Build SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform & Build SQL": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate in BigQuery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate in BigQuery": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Duplicate or Warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Duplicate or Warning": {
+      "main": [
+        [
+          {
+            "node": "Needs User Confirmation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs User Confirmation?": {
+      "main": [
+        [
+          {
+            "node": "Ask Confirm Overwrite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Proceed to Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Confirm Overwrite": {
+      "main": [
+        [
+          {
+            "node": "Was Overwrite Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was Overwrite Approved?": {
+      "main": [
+        [
+          {
+            "node": "Proceed to Sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Status Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proceed to Sync": {
+      "main": [
+        [
+          {
+            "node": "Upsert BigQuery Bill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Recent Bills": {
+      "main": [
+        [
+          {
+            "node": "Format Stats Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Stats Message": {
+      "main": [
+        [
+          {
+            "node": "Send Stats Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert BigQuery Bill": {
+      "main": [
+        [
+          {
+            "node": "Upsert BigQuery Daily Usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Bill Sheet Row": {
+      "main": [
+        [
+          {
+            "node": "Upsert Sheet Bills Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Daily Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Sheet Daily Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Sheet Daily Tab": {
+      "main": [
+        [
+          {
+            "node": "Edit Success Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Bot Error": {
+      "main": [
+        [
+          {
+            "node": "Notify Owner on Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert BigQuery Daily Usage": {
+      "main": [
+        [
+          {
+            "node": "Ensure Bills Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Bills Tab": {
+      "main": [
+        [
+          {
+            "node": "Prepare Bill Sheet Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Sheet Bills Tab": {
+      "main": [
+        [
+          {
+            "node": "Ensure Daily Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Daily Tab": {
+      "main": [
+        [
+          {
+            "node": "Prepare Daily Sheet Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 300,
+    "availableInMCP": true
+  },
+  "nodeGroups": [
+    {
+      "id": "053cff2d-ae38-4bfe-a547-285c68628982",
+      "name": "Security & Intent Routing",
+      "nodeNames": [
+        "Verify Owner & Private Chat",
+        "Route Message Intent"
+      ],
+      "description": "Verifies sender ID __OWNER_TELEGRAM_ID__ in private chat, silently drops outsiders, and routes PDFs or commands."
+    },
+    {
+      "id": "9add3516-5db9-4bac-a8ef-e2285a80aab7",
+      "name": "Recent Stats Command",
+      "nodeNames": [
+        "Query Recent Bills",
+        "Format Stats Message",
+        "Send Stats Reply"
+      ],
+      "description": "Handles /latest and /stats commands by reading recent bill summaries from BigQuery."
+    },
+    {
+      "id": "f838aa88-7226-43ff-8f4c-c43ed1b1df19",
+      "name": "PDF Extraction & Validation",
+      "nodeNames": [
+        "Validate PDF Size & Type",
+        "Reply Invalid Attachment",
+        "Send Typing Action",
+        "Send Processing Status",
+        "Download PDF File",
+        "Attach PDF Metadata",
+        "Extract JioFiber Bill JSON",
+        "Transform & Build SQL",
+        "Check Duplicate in BigQuery",
+        "Evaluate Duplicate or Warning",
+        "Needs User Confirmation?",
+        "Ask Confirm Overwrite",
+        "Was Overwrite Approved?",
+        "Update Status Cancelled",
+        "Proceed to Sync"
+      ],
+      "description": "Downloads PDFs, runs FreeLLMAPI sub-workflow, validates math/duplicates, and prompts when confirmation is needed."
+    },
+    {
+      "id": "22e0459b-8d04-4061-bf98-7d5fccd3f569",
+      "name": "BigQuery & Google Sheets Sync",
+      "nodeNames": [
+        "Upsert BigQuery Bill",
+        "Upsert BigQuery Daily Usage",
+        "Ensure Bills Tab",
+        "Prepare Bill Sheet Row",
+        "Upsert Sheet Bills Tab",
+        "Ensure Daily Tab",
+        "Prepare Daily Sheet Rows",
+        "Upsert Sheet Daily Tab",
+        "Edit Success Receipt"
+      ],
+      "description": "Idempotently merges bills and daily rows into BigQuery & Google Sheets, then edits the status receipt."
+    }
+  ],
+  "tags": [],
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "pinData": {}
+}

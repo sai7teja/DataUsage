@@ -1,0 +1,300 @@
+{
+  "id": "__SUBWORKFLOW_ID__",
+  "name": "JioFiber PDF to Complete JSON",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "id": "95161f91-4cf9-47e1-821a-00dd5d8c1e8e",
+      "name": "Extract From File (PDF)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check-text-not-empty",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "87a2788a-96db-4bd5-b04e-bd133f60feb9",
+      "name": "Has Extracted Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        176,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract every single piece of data from the attached bill PDF into a single, valid JSON object matching the schema in the output instructions.\n\nPDF Filename: {{ $('Normalize PDF Binary').item.binary.data.fileName ?? 'unknown.pdf' }}\nTotal Pages: {{ $json.numpages ?? null }}\n\nBill Text:\n{{ $json.text }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Extract every single piece of data from the attached bill PDF into a single, valid JSON object matching the schema below.\nRules:\n1. Do not omit, summarize, or drop any fields, line items, dates, numbers, tables, addresses, IDs, or session rows.\n2. Preserve exact numbers, strings, and dates as printed in the PDF (use null if a field is blank/not applicable).\n3. If the PDF has multiple services (e.g., Connectivity Services and Platform Services), include full breakdowns for each as well as combined totals.\n4. Include all itemised usage rows (data, voice, SMS, VAS, etc.) without skipping entries.\n5. Output ONLY valid JSON—no markdown commentary before or after unless asked."
+            }
+          ]
+        }
+      },
+      "id": "f16921d3-63ec-49c6-92a5-6027dfd9bb0f",
+      "name": "Structure Bill JSON",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        384,
+        -96
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\n    \"file_metadata\",\n    \"subscriber_details\",\n    \"statement_summary\",\n    \"plan_details\",\n    \"charges_and_taxes\",\n    \"usage_summary\",\n    \"payment_and_bill_history\",\n    \"corporate_and_tax_metadata\"\n  ],\n  \"properties\": {\n    \"file_metadata\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"filename\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"total_pages\": {\n          \"type\": [\n            \"number\",\n            \"null\"\n          ]\n        },\n        \"date_discrepancy_note\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        }\n      }\n    },\n    \"subscriber_details\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"name\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"address\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"line1\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"line2\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"postal_code\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"city\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"district\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"state\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"country\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"registered_mobile\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"email\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"jio_number\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"place_of_supply\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"gst_registration_number\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"aadhaar_number\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        }\n      }\n    },\n    \"statement_summary\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"statement_number\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"statement_date\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"statement_time\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"billing_cycle_date\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"tax_invoice_date\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"due_date\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"usage_period\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"from\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"to\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"advance_rental_period\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"from\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"to\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"account_payable\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"connectivity_services\": {\n              \"type\": [\n                \"object\",\n                \"null\"\n              ],\n              \"properties\": {\n                \"document_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"account_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"gst_bill_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"opening_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"previous_balance_due\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"payment_received\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"current_month_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"closing_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"total_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                }\n              }\n            },\n            \"platform_services\": {\n              \"type\": [\n                \"object\",\n                \"null\"\n              ],\n              \"properties\": {\n                \"document_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"account_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"gst_bill_number\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"opening_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"previous_balance_due\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"payment_received\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"current_month_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"closing_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"total_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                }\n              }\n            },\n            \"combined_total\": {\n              \"type\": [\n                \"object\",\n                \"null\"\n              ],\n              \"properties\": {\n                \"opening_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"previous_balance_due\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"payment_received\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"current_month_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"total_after_adjustment\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                },\n                \"closing_advance_balance\": {\n                  \"type\": [\n                    \"number\",\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"total_amount_payable\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"plan_details\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"plan_code\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"description\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"is_advance_rental_plan\": {\n          \"type\": [\n            \"boolean\",\n            \"null\"\n          ]\n        },\n        \"base_monthly_rental_inr\": {\n          \"type\": [\n            \"number\",\n            \"null\"\n          ]\n        },\n        \"voice\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"data\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"complimentary_apps\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"platform_plan_name\": {\n          \"type\": [\n            \"string\",\n            \"null\"\n          ]\n        },\n        \"ott_apps\": {\n          \"type\": [\n            \"array\",\n            \"null\"\n          ],\n          \"items\": {\n            \"type\": [\n              \"string\",\n              \"null\"\n            ]\n          }\n        }\n      }\n    },\n    \"charges_and_taxes\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"connectivity_services\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"credit_limit\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"security_deposit\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"monthly_taxable_plan_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"usage_charges_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"other_plan_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"one_time_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_value_of_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"discount_or_adjustments\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"cgst_9_percent\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"sgst_9_percent\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_taxes\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"current_month_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_payable\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"platform_services\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"credit_limit\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"monthly_taxable_plan_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"subscription_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"one_time_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"discount_or_adjustments\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"current_taxable_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"cgst_9_percent\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"sgst_9_percent\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_taxes\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"current_month_charges_payable\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_charges\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        }\n      }\n    },\n    \"usage_summary\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"summary_table\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"voice_local\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"voice_std\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"isd_premium_calling_duration\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"isd_premium_calling_chargeable_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"data_volume_gb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"data_chargeable_gb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"data_chargeable_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"vas_count\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"vas_chargeable_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"weekly_data_breakdown\": {\n          \"type\": [\n            \"array\",\n            \"null\"\n          ],\n          \"items\": {\n            \"type\": [\n              \"object\",\n              \"null\"\n            ],\n            \"properties\": {\n              \"period\": {\n                \"type\": [\n                  \"string\",\n                  \"null\"\n                ]\n              },\n              \"daily_volumes_gb\": {\n                \"type\": [\n                  \"object\",\n                  \"null\"\n                ],\n                \"additionalProperties\": {\n                  \"type\": [\n                    \"number\",\n                    \"null\"\n                  ]\n                }\n              },\n              \"week_total_gb\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"charges\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              }\n            }\n          }\n        },\n        \"itemised_data_sessions\": {\n          \"type\": [\n            \"array\",\n            \"null\"\n          ],\n          \"items\": {\n            \"type\": [\n              \"object\",\n              \"null\"\n            ],\n            \"properties\": {\n              \"no\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"start_datetime\": {\n                \"type\": [\n                  \"string\",\n                  \"null\"\n                ]\n              },\n              \"end_datetime\": {\n                \"type\": [\n                  \"string\",\n                  \"null\"\n                ]\n              },\n              \"destination\": {\n                \"type\": [\n                  \"string\",\n                  \"null\"\n                ]\n              },\n              \"total_usage_mb\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"billed_usage_mb\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"free_usage_mb\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"chargeable_usage_mb\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              },\n              \"amount\": {\n                \"type\": [\n                  \"number\",\n                  \"null\"\n                ]\n              }\n            }\n          }\n        },\n        \"itemised_sessions_total_mb\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"session_count\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"total_usage_mb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"billed_usage_mb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"free_usage_mb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"chargeable_usage_mb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        }\n      }\n    },\n    \"payment_and_bill_history\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"payment_in_billing_period\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"transaction_mode\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"date\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"combined_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"connectivity_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            },\n            \"platform_amount\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"combined_bill_history\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"additionalProperties\": {\n            \"type\": [\n              \"number\",\n              \"null\"\n            ]\n          }\n        },\n        \"combined_payment_history\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"additionalProperties\": {\n            \"type\": [\n              \"number\",\n              \"null\"\n            ]\n          }\n        },\n        \"connectivity_last_6_months_bills\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"additionalProperties\": {\n            \"type\": [\n              \"number\",\n              \"null\"\n            ]\n          }\n        },\n        \"platform_last_6_months_bills\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"additionalProperties\": {\n            \"type\": [\n              \"number\",\n              \"null\"\n            ]\n          }\n        }\n      }\n    },\n    \"corporate_and_tax_metadata\": {\n      \"type\": [\n        \"object\",\n        \"null\"\n      ],\n      \"properties\": {\n        \"master_collection_agent\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"name\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"address\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"phone\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"cin\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"connectivity_provider\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"name\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"gstin\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"pan\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"cin\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"sac_code\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"digital_signature_timestamp\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"registered_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"state_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"gst_registered_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"appellate_authority\": {\n              \"type\": [\n                \"object\",\n                \"null\"\n              ],\n              \"properties\": {\n                \"email\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"telephone\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"fax\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"address\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                },\n                \"working_hours\": {\n                  \"type\": [\n                    \"string\",\n                    \"null\"\n                  ]\n                }\n              }\n            }\n          }\n        },\n        \"platform_provider\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"name\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"gstin\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"pan\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"sac_codes\": {\n              \"type\": [\n                \"array\",\n                \"null\"\n              ],\n              \"items\": {\n                \"type\": [\n                  \"string\",\n                  \"null\"\n                ]\n              }\n            },\n            \"digital_signature_timestamp\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"registered_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"state_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"gst_registered_office\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            }\n          }\n        },\n        \"support_contacts\": {\n          \"type\": [\n            \"object\",\n            \"null\"\n          ],\n          \"properties\": {\n            \"jio_toll_free\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"other_networks_toll_free\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"email\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"website\": {\n              \"type\": [\n                \"string\",\n                \"null\"\n              ]\n            },\n            \"fup_threshold_gb\": {\n              \"type\": [\n                \"number\",\n                \"null\"\n              ]\n            }\n          }\n        }\n      }\n    }\n  }\n}"
+      },
+      "id": "a46079b0-32e5-4bc0-9657-684ada8ea656",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        544,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nlet raw = item.output ?? item.text ?? item;\n\nif (typeof raw === 'string') {\n  raw = raw.trim()\n    .replace(/^```(?:json)?\\s*/i, '')\n    .replace(/\\s*```(?:\\s*\\[cite:[^\\]]*\\])?\\s*$/i, '')\n    .trim();\n  raw = JSON.parse(raw);\n}\n\nconst parsed = JSON.parse(JSON.stringify(raw));\n\nconst requiredSections = [\n  'file_metadata',\n  'subscriber_details',\n  'statement_summary',\n  'plan_details',\n  'charges_and_taxes',\n  'usage_summary',\n  'payment_and_bill_history',\n  'corporate_and_tax_metadata',\n];\nfor (const key of requiredSections) {\n  if (!(key in parsed)) {\n    throw new Error(`Missing required top-level section: ${key}`);\n  }\n}\n\nif (parsed.subscriber_details && parsed.subscriber_details.aadhaar_number) {\n  parsed.subscriber_details.aadhaar_number = '[Aadhaar Redacted]';\n}\n\n// Recover plan_code if the LLM left it null inside description (\"<plan_code>: ...\")\nif (parsed.plan_details && !parsed.plan_details.plan_code && parsed.plan_details.description) {\n  const mPlan = String(parsed.plan_details.description).match(/^([^:]{3,60}):/);\n  if (mPlan) {\n    parsed.plan_details.plan_code = mPlan[1].trim();\n  }\n}\n\n// Deterministically parse all weekly Date/Volume tables from extracted PDF text so LLM truncation cannot drop weeks 2-5\nlet rawPdfText = '';\ntry {\n  rawPdfText = String($('Extract From File (PDF)').first().json.text || '').replace(/\\r/g, '');\n} catch (e) {}\n\nif (rawPdfText) {\n  const lines = rawPdfText.split('\\n').map((l) => l.trim()).filter(Boolean);\n  const detWeeks = [];\n  for (let i = 0; i < lines.length - 1; i++) {\n    if (/^Date\\s+/i.test(lines[i]) && /^Volume\\s+/i.test(lines[i + 1])) {\n      const dates = lines[i].match(/\\d{2}-[A-Za-z]{3}-\\d{4}/g) || [];\n      const vols = [...lines[i + 1].matchAll(/([\\d.]+)\\s*GB/gi)].map((m) => parseFloat(m[1]));\n      if (dates.length > 0 && vols.length >= dates.length) {\n        const daily_volumes_gb = {};\n        for (let j = 0; j < dates.length; j++) {\n          daily_volumes_gb[dates[j]] = vols[j];\n        }\n        const week_total_gb = vols.length > dates.length\n          ? vols[dates.length]\n          : Number(vols.slice(0, dates.length).reduce((a, b) => a + b, 0).toFixed(3));\n        let charges = 0;\n        if (lines[i + 2] && /^Charges/i.test(lines[i + 2])) {\n          const cNums = lines[i + 2].match(/[\\d.]+/g) || [];\n          if (cNums.length) charges = parseFloat(cNums[cNums.length - 1]);\n        }\n        detWeeks.push({\n          period: `${dates[0]} to ${dates[dates.length - 1]}`,\n          daily_volumes_gb,\n          week_total_gb,\n          charges,\n        });\n      }\n    }\n  }\n  const existingWeeks = Array.isArray(parsed.usage_summary?.weekly_data_breakdown)\n    ? parsed.usage_summary.weekly_data_breakdown\n    : [];\n  const existingDays = existingWeeks.reduce(\n    (sum, w) => sum + Object.keys(w?.daily_volumes_gb || {}).length,\n    0\n  );\n  const detDays = detWeeks.reduce(\n    (sum, w) => sum + Object.keys(w.daily_volumes_gb || {}).length,\n    0\n  );\n  if (detDays > existingDays) {\n    parsed.usage_summary.weekly_data_breakdown = detWeeks;\n  }\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "ea279873-774f-4cdf-9cf4-1060f3650569",
+      "name": "Validate & Redact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst binaries = item.binary || {};\nconst keys = Object.keys(binaries);\nif (keys.length === 0) {\n  throw new Error('No PDF binary file found in sub-workflow input.');\n}\nconst chosen = Object.assign({}, binaries.data || binaries[keys[0]]);\nif (item.json && item.json.telegramFileName) {\n  chosen.fileName = item.json.telegramFileName;\n}\nreturn [{\n  json: item.json,\n  binary: { data: chosen },\n}];"
+      },
+      "id": "61fbef02-d62d-4589-bec1-393880f677fc",
+      "name": "Normalize PDF Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "auto"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "maxTokens": 16384,
+          "temperature": 0,
+          "timeout": 180000
+        }
+      },
+      "id": "0f081808-f96c-4e07-8c6c-6c20de68c817",
+      "name": "FreeLLMAPI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        320,
+        144
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "__LLM_CRED_ID__",
+          "name": "__LLM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "21ad7f7c-93b8-40fc-abac-99aa66c076e8",
+      "name": "Sub-workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -464,
+        96
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "382f456d-e6dd-429c-844b-19a393cec555",
+      "name": "Throw Empty PDF Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        288
+      ],
+      "parameters": {
+        "jsCode": "throw new Error('No extractable text found in the uploaded PDF (file may be scanned/image-only or password-protected).');"
+      }
+    }
+  ],
+  "connections": {
+    "Extract From File (PDF)": {
+      "main": [
+        [
+          {
+            "node": "Has Extracted Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Extracted Text?": {
+      "main": [
+        [
+          {
+            "node": "Structure Bill JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Throw Empty PDF Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structure Bill JSON": {
+      "main": [
+        [
+          {
+            "node": "Validate & Redact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize PDF Binary": {
+      "main": [
+        [
+          {
+            "node": "Extract From File (PDF)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FreeLLMAPI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structure Bill JSON",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Structure Bill JSON",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sub-workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize PDF Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodeGroups": [
+    {
+      "id": "392b670c-30e2-4535-b203-19547d20e015",
+      "name": "Prepare PDF Text",
+      "nodeNames": [
+        "Normalize PDF Binary",
+        "Extract From File (PDF)",
+        "Has Extracted Text?"
+      ],
+      "description": "Normalizes uploaded PDF attachments, extracts page text, and checks whether readable bill content exists."
+    },
+    {
+      "id": "1cd974b1-012b-422b-81a1-8bea97e3a64f",
+      "name": "Extract Bill JSON",
+      "nodeNames": [
+        "Structure Bill JSON",
+        "FreeLLMAPI Chat Model",
+        "Structured Output Parser",
+        "Validate & Redact"
+      ],
+      "description": "Parses the JioFiber bill into the complete structured JSON schema and redacts Aadhaar details."
+    }
+  ],
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "pinData": {}
+}

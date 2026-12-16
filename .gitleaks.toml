@@ -1,0 +1,32 @@
+title = "sai7teja/DataUsage Public-Repo Secret & PII Guard"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram Bot API token"
+regex = '''\b\d{8,12}:AA[A-Za-z0-9_-]{30,}\b'''
+
+[[rules]]
+id = "freellmapi-key"
+description = "FreeLLMAPI unified API key"
+regex = '''freellmapi-[A-Za-z0-9_-]{20,}'''
+
+[[rules]]
+id = "ntfy-bearer-token"
+description = "ntfy bearer token"
+regex = '''tk_[A-Za-z0-9]{20,}'''
+
+[[rules]]
+id = "google-spreadsheet-id-literal"
+description = "Raw Google Spreadsheet ID outside placeholder example"
+regex = '''docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]{25,}'''
+
+[allowlist]
+description = "Allow synthetic test fixtures and template placeholders"
+paths = [
+  '''^tests/''',
+  '''^workflows/workflow\.env\.example$''',
+  '''^k8s/n8n-secrets\.env\.example$''',
+]
