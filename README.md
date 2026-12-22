@@ -29,6 +29,16 @@ flowchart LR
 
 ---
 
+## Telegram Bot Response (Demo)
+
+<p align="center">
+  <img src="docs/assets/telegram-bot-demo.jpg" width="320" alt="JioFiberUsage Telegram bot synced bill receipt" />
+</p>
+
+*Sample private-chat sync receipt after uploading a JioFiber PDF statement (subscriber ID, statement number, and internal dataset name redacted; EXIF metadata stripped).*
+
+---
+
 ## Key Engineering Guarantees
 
 | Pillar | Implementation |
@@ -52,6 +62,8 @@ DataUsage/
 ├── ARCHITECTURE.md                       # Node-level design, hybrid parser, and K8s memory model
 ├── SECURITY.md                           # Threat model, SQL injection guards, zero-retention controls
 ├── docs/
+│   ├── assets/
+│   │   └── telegram-bot-demo.jpg         # Redacted Telegram sync receipt screenshot
 │   ├── GRAFANA_ANALYTICS.md              # Grafana Cloud BigQuery wiring & dashboard panel blueprint
 │   ├── SCHEMAS.md                        # BigQuery (31+8 cols) & Google Sheets (24+9 cols) specs
 │   └── TROUBLESHOOTING.md                # Production postmortems & debugging runbook
