@@ -59,3 +59,19 @@ Documented issues observed during development, deployment, and backfill testing 
 - **Symptom:** Clicking **Execute workflow** inside the n8n editor fails with *"Because of limitations in Telegram Trigger, n8n can't listen for test executions at the same time as listening for production ones. Unpublish the workflow to execute."*
 - **Root Cause:** Telegram Bot API allows only one active `setWebhook` endpoint per bot token. When the production workflow is **Published**, the production webhook owns the bot token.
 - **Workaround:** Keep the workflow **Published** for live testing and upload a PDF or send `/latest` directly in Telegram (inspecting results via `/latest` or BigQuery), OR temporarily unpublish while debugging in the editor and re-publish immediately afterward.
+
+## 10. Free-Tier LLM Truncation, `413` ITPM Caps & `300s` Hangs
+
+- **Symptoms Observed Across Free Routes:**
+  1. Thinking models (e.g., `gemini-3-flash-preview`) consumed the `16384` `maxTokens` budget on internal reasoning tokens and cut off mid-JSON at only `652` visible completion tokens (`finish_reason: length` -> `Model output doesn't fit required format`).
+  2. High-speed free-tier routes (e.g., Groq `gpt-oss-120b` / `qwen3.8-27b`) rejected full 9–10 page bills + `26.7 KB` schemas with HTTP `413` (`ITPM: Limit 7000, Requested 11155`).
+  3. Queued free NIM endpoints (e.g., `glm-5.3-flash`) stalled for the full `300s` workflow timeout (`AbortError`).
+- **Fix:**
+  - Shrunk `Structured Output Parser` from `26.7 KB` -> `2.6 KB` (`-90%`, dropping unused `itemised_data_sessions` and unnecessary subscriber PII), stripped `Itemised Usage` row bodies from the LLM prompt (keeping `Data Total <count>`), and lowered `maxTokens` to `4096` with `timeout: 45000`.
+  - Set `onError: continueRegularOutput` (`retryOnFail: false`) on `Structure Bill JSON` and added a full deterministic JioFiber PDF regex fallback inside `Validate & Redact`.
+
+## 11. Page-1 Summary Header Trap (`data_volume_gb = 0`)
+
+- **Symptom:** Fallback parser extracted `statement_number`, dates, payables, and `30` daily rows (`632.649 GB`), yet `data_volume_gb` stayed `0 GB`, triggering the shared *"Overwrite/Save?"* math confirmation prompt on a brand-new bill.
+- **Root Cause:** Regex anchors matching `Connectivity Services` and `Platform Services` matched side-by-side labels inside Page 1's summary table header (leaving `connText` ~25 chars long and skipping Page 3's `Total Usage Summary`), and Page 3's `2. Usage Charges` section also prints a leading `Data 0.000 GB` line.
+- **Fix:** Anchored Connectivity/Platform section slicing on `Your Jio Fibre/Fiber Bill from` (Pages 3 and 7) and required a positive (`> 0`) numeric match for `data_volume_gb`. Confirmed live end-to-end (`9.7s` sub-workflow, `37.2s` full Telegram -> BigQuery -> Sheets sync, `0` files left in `/home/node/.n8n/storage`).

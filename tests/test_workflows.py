@@ -42,6 +42,15 @@ def test_workflow_templates_pass_all_invariants() -> None:
     assert len(bot["nodes"]) == 34
     assert len(sub["nodes"]) == 9
 
+    sub_nodes = {n["name"]: n for n in sub["nodes"]}
+    assert sub_nodes["Structure Bill JSON"].get("onError") == "continueRegularOutput"
+    llm_opts = sub_nodes["FreeLLMAPI Chat Model"]["parameters"]["options"]
+    assert llm_opts["maxTokens"] == 4096
+    assert llm_opts["timeout"] == 45000
+    parser_schema = sub_nodes["Structured Output Parser"]["parameters"]["inputSchema"]
+    assert len(parser_schema) < 4000
+    assert "itemised_data_sessions" not in parser_schema
+
 
 def test_bot_template_render_round_trip() -> None:
     for path, expect_id in ((BOT_TEMPLATE, None), (SUB_TEMPLATE, SYNTHETIC_ENV["SUBWORKFLOW_ID"])):

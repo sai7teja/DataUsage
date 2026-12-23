@@ -15,7 +15,7 @@ The automation is split into two distinct n8n workflows to enforce least privile
 
 ### Why Separate the Extractor?
 1. **Zero Webhook Surface:** The PDF extractor exposes no HTTP webhook or public trigger; only workflows owned by the same n8n user can invoke it.
-2. **Independent Retry Budget:** LLM requests on large multi-page PDFs use `retryOnFail: true`, `maxTries: 2`, `waitBetweenTries: 1500`, and `timeout: 180000` inside `FreeLLMAPI Chat Model` without re-triggering Telegram downloads or BigQuery probes.
+2. **Independent Retry & Timeout Budget:** `FreeLLMAPI Chat Model` sets `timeout: 45000` (`45s`) and `maxTokens: 4096` without re-triggering Telegram downloads or BigQuery probes. `Structure Bill JSON` sets `onError: continueRegularOutput` (`retryOnFail: false`) so any transient LLM `413`/`429`/timeout/truncation error falls straight through to deterministic recovery inside `Validate & Redact`.
 3. **Reusable Contract:** The extractor outputs a canonical 8-section JSON object that can be consumed by future batch importers or CLI workflows without touching Telegram nodes.
 
 ---
@@ -60,8 +60,8 @@ The automation is split into two distinct n8n workflows to enforce least privile
 2. `Normalize PDF Binary` (`Code`): Normalizes incoming binary key into `binary.data`.
 3. `Extract From File (PDF)` (`extractFromFile`, `operation: pdf`, `joinPages: true`).
 4. `Has Extracted Text?` (`If`) -> `Throw Empty PDF Error` on blank/scanned/encrypted PDFs.
-5. `Structure Bill JSON` (`chainLlm` with `hasOutputParser: true`) wired to `FreeLLMAPI Chat Model` (`temperature: 0`, `maxTokens: 16384`, `timeout: 180000`) and `Structured Output Parser` (`Draft-07` manual JSON schema covering 8 top-level sections).
-6. `Validate & Redact` (`Code`): Strips accidental markdown fences, validates all 8 required sections, masks `aadhaar_number`, recovers missing `plan_code`, and runs the deterministic multi-page `Date`/`Volume`/`Charges` table extractor.
+5. `Structure Bill JSON` (`chainLlm` with `hasOutputParser: true`, `onError: continueRegularOutput`, `retryOnFail: false`) strips bulky `Itemised Usage` rows (keeping `Data Total <count>` intact) and invokes `FreeLLMAPI Chat Model` (`temperature: 0`, `maxTokens: 4096`, `timeout: 45000`) with a compact **`2.6 KB` Draft-07 schema** (`Structured Output Parser`, covering all 8 top-level sections without unused subscriber PII or raw session arrays).
+6. `Validate & Redact` (`Code`): Safely parses LLM output if valid, masks `aadhaar_number`, recovers missing `plan_code`, and runs a **complete deterministic JioFiber PDF regex fallback** (anchoring Connectivity/Platform sections on `Your Jio Fibre/Fiber Bill from` rather than Page 1 headers, extracting statement metadata, payables, taxes, `data_volume_gb`, FUP threshold, `session_count`, payment mode, and multi-page weekly `Date`/`Volume`/`Charges` blocks) so free LLM outages never drop uploads.
 
 ---
 
@@ -70,9 +70,9 @@ The automation is split into two distinct n8n workflows to enforce least privile
 Multi-page ISP PDFs frequently contain a full month (`28-31` days) of usage split across 4–5 weekly tables alongside itemised session logs. Pure LLM structured outputs risk stopping or omitting trailing weeks on long statements.
 
 **How `Validate & Redact` solves this reliably:**
-1. Let the LLM extract complex prose, nested billing tables, GST breakdowns, addresses, and plan descriptions into the strict 8-section JSON schema.
-2. Concurrently scan the raw extracted PDF text with line-anchored regexes matching `Date ...` followed by `Volume ...` (and optional `Charges ...`) blocks — logic mirrored verbatim in [`src/datausage/bill_parser.py`](src/datausage/bill_parser.py).
-3. Compare day counts (`detDays > existingDays`). Whenever deterministic extraction recovers more calendar days than the LLM JSON array, automatically replace `usage_summary.weekly_data_breakdown` with the deterministic parse.
+1. Let the LLM extract structured summary fields cleanly into a compact `2.6 KB` 8-section schema (`~90%` smaller than the legacy `26.7 KB` schema, dropping unused `itemised_data_sessions` and unnecessary subscriber PII).
+2. If the LLM returns `413` (free-tier ITPM limits), `429`, `timeout`, truncated JSON (`finish_reason: length`), or invalid syntax, `onError: continueRegularOutput` passes straight into `Validate & Redact`, which parses all required billing, tax, usage, payment, FUP, and session-count fields deterministically from the untouched raw PDF text (`Your Jio Fibre/Fiber Bill from` section anchors separate Connectivity Page 3 from Platform Page 7 without colliding with Page 1's summary header).
+3. Concurrently scan the raw extracted PDF text with line-anchored regexes matching `Date ...` followed by `Volume ...` (and optional `Charges ...`) blocks — logic mirrored in [`src/datausage/bill_parser.py`](src/datausage/bill_parser.py). Whenever deterministic extraction recovers more calendar days than the LLM JSON array, automatically replace `usage_summary.weekly_data_breakdown` with the deterministic parse.
 
 ---
 
