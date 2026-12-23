@@ -70,8 +70,16 @@ Documented issues observed during development, deployment, and backfill testing 
   - Shrunk `Structured Output Parser` from `26.7 KB` -> `2.6 KB` (`-90%`, dropping unused `itemised_data_sessions` and unnecessary subscriber PII), stripped `Itemised Usage` row bodies from the LLM prompt (keeping `Data Total <count>`), and lowered `maxTokens` to `4096` with `timeout: 45000`.
   - Set `onError: continueRegularOutput` (`retryOnFail: false`) on `Structure Bill JSON` and added a full deterministic JioFiber PDF regex fallback inside `Validate & Redact`.
 
-## 11. Page-1 Summary Header Trap (`data_volume_gb = 0`)
+## 11. Page-1 Summary Header & Column-Interleaved PDF Stream Bugs (`data_volume_gb = 0`)
 
-- **Symptom:** Fallback parser extracted `statement_number`, dates, payables, and `30` daily rows (`632.649 GB`), yet `data_volume_gb` stayed `0 GB`, triggering the shared *"Overwrite/Save?"* math confirmation prompt on a brand-new bill.
-- **Root Cause:** Regex anchors matching `Connectivity Services` and `Platform Services` matched side-by-side labels inside Page 1's summary table header (leaving `connText` ~25 chars long and skipping Page 3's `Total Usage Summary`), and Page 3's `2. Usage Charges` section also prints a leading `Data 0.000 GB` line.
-- **Fix:** Anchored Connectivity/Platform section slicing on `Your Jio Fibre/Fiber Bill from` (Pages 3 and 7) and required a positive (`> 0`) numeric match for `data_volume_gb`. Confirmed live end-to-end (`9.7s` sub-workflow, `37.2s` full Telegram -> BigQuery -> Sheets sync, `0` files left in `/home/node/.n8n/storage`).
+- **Symptom:** When the LLM hit a rate-limit cooldown and the deterministic fallback parser ran, `statement_number`, dates, payables, and `30` daily rows (`632.649 GB`) were extracted, yet `data_volume_gb` stayed `0 GB`, triggering the *"Confirmation Required (Math Check)"* prompt on a brand-new bill.
+- **Root Causes (Three Compounding Bugs):**
+  1. **Page-1 header trap:** Anchoring on `Connectivity Services` / `Platform Services` matched side-by-side labels inside Page 1's summary table header (leaving `connText` ~25 chars long), and Page 3's `2. Usage Charges` section also prints a leading `Data 0.000 GB` line.
+  2. **Column-interleaved `pdf-parse` stream order:** Even after slicing Pages 3 and 7, JioFiber's PDF content stream emits table cells **column-by-column** rather than row-by-row (`Data VAS 00:00:00 379.967 GB ... 0.000 GB`, `SGST(9%) CGST(9%) 9.45 9.45`, and unspaced cell boundaries like `20-Jan-2026105.00Total` or `582.92123.90`). Any regex expecting `Data` immediately before `<val> GB` failed silently and returned `0`.
+  3. **`Fibr?e` typo on Page 7:** `Your Jio Fibr?e Bill from` matched `"Fibre"` (Page 3) but **not** `"Fiber"` (Page 7), leaving Platform Services merged into Connectivity Services.
+- **Why It Was Missed Initially:** Early checks inspected visual/coordinate-sorted (`(y, x)`) layout where `Data 379.967 GB` appears adjacent on a row, and the earlier test run did not isolate `pdf-parse`'s raw stream ordering under a real `429` LLM fallback.
+- **Fix:**
+  - Switched section splitting to `Your\s+Jio\s+Fib(?:re|er)\s+Bill\s+from`.
+  - Updated `data_volume_gb` extraction to accept any positive decimal `([\d,]+\.\d{1,3})\s*GB` inside the `Total Usage Summary` block (skipping `0.000 GB` and integer FUP limits like `3300 GB`), with row-ordered and pre-weekly fallbacks.
+  - Added column-interleaved `SGST`/`CGST` tax-pair matching, positive-only taxable-row filtering, date-anchored Platform Plan Charges fallback, `a + b ≈ c` payable guards, `240`-char `Base Monthly Rental` lookup, and `Payment in the Billing Period` fallbacks for `payment_received` and unspaced `transaction_mode`.
+  - Verified live under an actual FreeLLMAPI rate-limit cooldown (`exec=74`/`exec=73`: `Validate & Redact` finished in `0.11s`, full Telegram -> BigQuery -> Sheets auto-save succeeded in `28.2s` with zero math warnings and `0` leftover files in `/home/node/.n8n/storage`).
