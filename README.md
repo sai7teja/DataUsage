@@ -37,6 +37,8 @@ flowchart LR
 
 *Sample private-chat sync receipt after uploading a JioFiber PDF statement (subscriber ID, statement number, and internal dataset name redacted; EXIF metadata stripped).*
 
+- **Google Sheet Workbook:** [Open JioFiber Usage Workbook](https://docs.google.com/spreadsheets/d/1kne66ypBsVpllk6EjPAedB6wbqdpKk2xUS9VA6gKmJU/edit?gid=603657857#gid=603657857) *(owner-only access — restricted to private viewing).*
+
 ---
 
 ## Key Engineering Guarantees

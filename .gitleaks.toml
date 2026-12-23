@@ -23,6 +23,12 @@ id = "google-spreadsheet-id-literal"
 description = "Raw Google Spreadsheet ID outside placeholder example"
 regex = '''docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]{25,}'''
 
+[rules.allowlist]
+description = "Owner-explicitly linked private workbook bookmark in README.md"
+condition = "AND"
+paths = ['''^README\.md$''']
+regexes = ['''1kne66ypBsVpllk6EjPAedB6wbqdpKk2xUS9VA6gKmJU''']
+
 [allowlist]
 description = "Allow synthetic test fixtures and template placeholders"
 paths = [

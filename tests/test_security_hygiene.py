@@ -48,6 +48,13 @@ def test_no_sensitive_artifacts_exist_in_working_tree() -> None:
         assert matches == [], f"Forbidden sensitive file present: {matches}"
 
 
+_ALLOWED_SHEET_URLS = {
+    "README.md": {
+        "docs.google.com/spreadsheets/d/1kne66ypBsVpllk6EjPAedB6wbqdpKk2xUS9VA6gKmJU",
+    }
+}
+
+
 def test_repo_contains_no_tokens_keys_or_live_ips() -> None:
     # Skip self test file and .gitleaks.toml regex declarations
     skip_files = {Path(__file__).resolve(), (REPO_ROOT / ".gitleaks.toml").resolve()}
@@ -61,10 +68,16 @@ def test_repo_contains_no_tokens_keys_or_live_ips() -> None:
         if path.suffix in {".png", ".jpg", ".ico"}:
             continue
 
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        allowed_sheets = _ALLOWED_SHEET_URLS.get(rel, set())
         content = path.read_text(encoding="utf-8", errors="ignore")
         for label, regex in _TEXT_SECRET_CHECKS:
-            match = regex.search(content)
-            assert not match, f"{label} leaked in {path.relative_to(REPO_ROOT)}: {match.group(0)!r}"
+            for match in regex.finditer(content):
+                if label == "Google Spreadsheet literal ID URL" and match.group(0) in allowed_sheets:
+                    continue
+                raise AssertionError(
+                    f"{label} leaked in {rel}: {match.group(0)!r}"
+                )
 
 
 def test_all_published_templates_remain_parameterized() -> None:
