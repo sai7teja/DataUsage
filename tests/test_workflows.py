@@ -166,11 +166,18 @@ def test_validate_and_redact_interleaved_pdf_regression() -> None:
     sub = json.loads(SUB_TEMPLATE.read_text(encoding="utf-8"))
     sub_nodes = {n["name"]: n for n in sub["nodes"]}
     js_code = sub_nodes["Validate & Redact"]["parameters"]["jsCode"]
+    prompt_expr = sub_nodes["Structure Bill JSON"]["parameters"]["text"].strip()
+    assert prompt_expr.startswith("={{") and prompt_expr.endswith("}}")
+    prompt_expr = prompt_expr[3:-2].strip()
+    parser_schema = sub_nodes["Structured Output Parser"]["parameters"]["inputSchema"]
 
-    # Guard key regex fixes against accidental regression regardless of runtime tooling.
+    # Guard key regex fixes and schema minimization against accidental regression.
     assert "Fib(?:re|er)" in js_code
     assert "mTusBlock" in js_code
     assert "mInterleavedGst" in js_code
+    assert "mIgst" in js_code
+    assert "aadhaar_number" not in parser_schema
+    assert r"Data\s+Total\s*\d+" in prompt_expr
 
     node_bin = shutil.which("node")
     if not node_bin:
@@ -179,6 +186,8 @@ def test_validate_and_redact_interleaved_pdf_regression() -> None:
     harness = r"""
 const assert = require('assert');
 const code = process.env.JS_CODE;
+const promptExpr = process.env.PROMPT_EXPR;
+
 const run = (llmJson, rawText) => {
   const fn = new Function('$input', '$', code);
   return fn(
@@ -195,6 +204,35 @@ const run = (llmJson, rawText) => {
   )[0].json;
 };
 
+// 1. Pre-LLM prompt sanitizer strips glued Data Total<N> rows and header PII.
+const evalPrompt = new Function('$json', '$', `return (${promptExpr});`);
+const piiRaw = [
+  'Mr. John Doe',
+  'Account Number : 123456789012',
+  'Email: john.doe@gmail.com Mobile Number: +919876543210',
+  'Jio Number : 919876543210',
+  'Statement No. : 919876543210',
+  'XXXX XXXX0741|:Aadhaar Number',
+  '1234 5678 9012',
+  'Document Number: 446510357646Mr. John Doe Tax Invoice Date: 21-Dec-2026',
+  'Itemised Usage',
+  'row 1 secret session 250 MB',
+  'Data Total32 389085.121 389085.127',
+].join('\n');
+const promptOut = evalPrompt(
+  { text: piiRaw, numpages: 9 },
+  () => ({ item: { binary: { data: { fileName: 'synthetic.pdf' } } } })
+);
+assert(!promptOut.includes('John Doe'), 'name leaked into LLM prompt');
+assert(!promptOut.includes('john.doe@gmail.com'), 'email leaked into LLM prompt');
+assert(!promptOut.includes('123456789012'), 'account number leaked into LLM prompt');
+assert(!promptOut.includes('0741'), 'masked aadhaar leaked into LLM prompt');
+assert(!promptOut.includes('1234 5678 9012'), 'full aadhaar leaked into LLM prompt');
+assert(!promptOut.includes('row 1 secret session'), 'itemised row leaked into LLM prompt');
+assert(promptOut.includes('Statement No. : 919876543210'), 'statement number must stay intact');
+assert(promptOut.includes('[rows omitted]'), 'itemised omission marker missing');
+
+// 2. Column-interleaved fallback parser + glued GST + glued Data Total + MB/comma/1-digit day.
 const interleaved = [
   'Statement No. : 999888777666',
   'Statement Date : 22-Dec-2026',
@@ -213,19 +251,19 @@ const interleaved = [
   'Data 0.000 GB 0.00',
   'Total Usage Summary',
   'Voice STD Voice Local Total Usage 0.00 Charged Amount',
-  'ISD / Premium Calling Data VAS 00:00:00 512.345 GB 0 0.00 0.00',
+  'ISD / Premium Calling Data VAS 00:00:00 1,000.701 GB 0 0.00 0.00',
   'Chargeable Usage 00:00:00 00:00:00 0 0.000 GB 00:00:00',
   'Original for Recipient',
-  'CGST (9%) SGST (9%) 44.46 44.46',
+  'CGST (9%) SGST (9%) 44.4644.46',
   'Current Month Charges (7+8+9+10+11+12+13)582.92',
   'Base Monthly Rental',
   'Voice Call (Local/STD) Data ISD (minutes) Complimentary access to Jio Apps. Base Tariff Post Entitlement',
   'INR 599',
   'usage limit exceeds 3300 GB',
-  'Date 21-Nov-2026 22-Nov-2026',
-  'Volume 200.000 GB 312.345 GB',
+  'Date 1-Dec-2026 2-Dec-2026',
+  'Volume 450.5 MB 1,000.250 GB',
   'Charges 0.00 0.00',
-  'Data Total 19 524641.280 524641.280',
+  'Data Total32 1024717.824 1024717.824',
   'Your Jio Fiber Bill from 21-Nov-2026 to 20-Dec-2026',
   '5. Current Taxable Charges (1+2+3+4) 0.00 105.00 0.00 123.90',
   '123.90Total Charges',
@@ -237,7 +275,7 @@ const interleaved = [
 ].join('\n');
 
 const res = run({ error: { message: 'OpenAI: Rate limit reached' } }, interleaved);
-assert.strictEqual(res.usage_summary.summary_table.data_volume_gb, 512.345);
+assert.strictEqual(res.usage_summary.summary_table.data_volume_gb, 1000.701);
 assert.strictEqual(res.statement_summary.account_payable.connectivity_services.current_month_payable, 582.92);
 assert.strictEqual(res.statement_summary.account_payable.platform_services.current_month_payable, 123.9);
 assert.strictEqual(res.statement_summary.account_payable.combined_total.total_amount_payable, 706.82);
@@ -248,28 +286,55 @@ assert.strictEqual(res.charges_and_taxes.platform_services.monthly_taxable_plan_
 assert.strictEqual(res.charges_and_taxes.platform_services.total_taxes, 18.9);
 assert.strictEqual(res.plan_details.base_monthly_rental_inr, 599);
 assert.strictEqual(res.payment_and_bill_history.payment_in_billing_period.transaction_mode, 'UPI Payments');
-assert.strictEqual(res.usage_summary.itemised_sessions_total_mb.session_count, 19);
-assert.strictEqual(res.usage_summary.weekly_data_breakdown[0].week_total_gb, 512.345);
+assert.strictEqual(res.usage_summary.itemised_sessions_total_mb.session_count, 32);
+assert.strictEqual(res.usage_summary.weekly_data_breakdown[0].daily_volumes_gb['1-Dec-2026'], 0.451);
+assert.strictEqual(res.usage_summary.weekly_data_breakdown[0].daily_volumes_gb['2-Dec-2026'], 1000.25);
+assert.strictEqual(res.usage_summary.weekly_data_breakdown[0].week_total_gb, 1000.701);
 assert.strictEqual(res.corporate_and_tax_metadata.support_contacts.fup_threshold_gb, 3300);
 
-const redacted = run(
+// 3. Interstate IGST bill + defense-in-depth Aadhaar redaction + 0 GB repair.
+const igstBill = [
+  'Statement No. : 888777666555',
+  'Your Jio Fibre Bill From 21-Nov-2026 to 20-Dec-2026',
+  'Total Usage Summary',
+  'Data VAS 00:00:00 512.345 GB 0.000 GB',
+  'IGST (18%) 88.92',
+  'Current Month Charges (7+8+9+10+11+12+13) 582.92',
+].join('\n');
+const igstRes = run(
   {
     output: {
       subscriber_details: { aadhaar_number: '1234-5678-9012' },
-      statement_summary: { statement_number: '999888777666' },
+      statement_summary: { statement_number: '888777666555' },
       usage_summary: { summary_table: { data_volume_gb: 0 } },
     },
   },
-  interleaved
+  igstBill
 );
-assert.strictEqual(redacted.subscriber_details.aadhaar_number, '[Aadhaar Redacted]');
-assert.strictEqual(redacted.usage_summary.summary_table.data_volume_gb, 512.345);
+assert.strictEqual(igstRes.subscriber_details.aadhaar_number, '[Aadhaar Redacted]');
+assert.strictEqual(igstRes.usage_summary.summary_table.data_volume_gb, 512.345);
+assert.strictEqual(igstRes.charges_and_taxes.connectivity_services.total_taxes, 88.92);
+assert.strictEqual(igstRes.charges_and_taxes.connectivity_services.monthly_taxable_plan_charges, 494);
 """
     proc = subprocess.run(
         [node_bin, "-e", harness],
-        env={"JS_CODE": js_code, "PATH": ""},
+        env={"JS_CODE": js_code, "PROMPT_EXPR": prompt_expr, "PATH": ""},
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.returncode == 0, f"Node regression failed: {proc.stderr or proc.stdout}"
+
+
+def test_bot_sql_newline_and_html_escaping_guards() -> None:
+    bot = json.loads(BOT_TEMPLATE.read_text(encoding="utf-8"))
+    nodes = {n["name"]: n for n in bot["nodes"]}
+    assert r"replace(/\r|\n/g, ' ')" in nodes["Transform & Build SQL"]["parameters"]["jsCode"]
+    for name in (
+        "Send Processing Status",
+        "Reply Invalid Attachment",
+        "Edit Success Receipt",
+        "Notify Owner on Error",
+    ):
+        text = nodes[name]["parameters"]["text"]
+        assert "&amp;" in text and "&lt;" in text and "&gt;" in text

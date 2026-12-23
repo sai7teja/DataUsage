@@ -64,6 +64,29 @@ def test_check_bill_math_split_and_usage_drift() -> None:
     )
     assert len(warnings) == 2
 
+    # Regression: summary=0 with non-zero daily sum must still flag a warning.
+    zero_summary_warnings = check_bill_math(
+        connectivity_payable=582.92,
+        platform_payable=123.90,
+        combined_payable=706.82,
+        summary_data_gb=0.0,
+        daily_sum_gb=632.649,
+    )
+    assert len(zero_summary_warnings) == 1
+
+
+def test_parse_weekly_tables_handles_mb_commas_and_single_digit_day() -> None:
+    text = (
+        "Date   1-Dec-2026 2-Dec-2026 Total\n"
+        "Volume 450.5 MB   1,000.250 GB 1,000.701 GB\n"
+        "Charges 0.00      0.00         0.00\n"
+    )
+    weeks = parse_weekly_tables(text)
+    assert len(weeks) == 1
+    assert weeks[0]["daily_volumes_gb"]["1-Dec-2026"] == 0.451
+    assert weeks[0]["daily_volumes_gb"]["2-Dec-2026"] == 1000.25
+    assert weeks[0]["week_total_gb"] == 1000.701
+
 
 def test_redact_bill_pii_masks_aadhaar_and_recovers_plan() -> None:
     payload = {

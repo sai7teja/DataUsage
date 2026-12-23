@@ -8,9 +8,9 @@ from typing import Any
 _DATE_LINE_RE = re.compile(r"^Date\s+", re.IGNORECASE)
 _VOLUME_LINE_RE = re.compile(r"^Volume\s+", re.IGNORECASE)
 _CHARGES_LINE_RE = re.compile(r"^Charges", re.IGNORECASE)
-_BILL_DATE_RE = re.compile(r"\d{2}-[A-Za-z]{3}-\d{4}")
-_GB_VOL_RE = re.compile(r"([\d.]+)\s*GB", re.IGNORECASE)
-_NUM_RE = re.compile(r"[\d.]+")
+_BILL_DATE_RE = re.compile(r"\d{1,2}-[A-Za-z]{3}-\d{4}")
+_GB_VOL_RE = re.compile(r"([\d,]+(?:\.\d+)?)\s*(GB|MB)\b", re.IGNORECASE)
+_NUM_RE = re.compile(r"[\d,]+\.\d+|[\d,]+")
 _MONTHS = {
     "jan": "01",
     "feb": "02",
@@ -51,7 +51,12 @@ def parse_weekly_tables(raw_pdf_text: str) -> list[dict[str, Any]]:
     for i in range(len(lines) - 1):
         if _DATE_LINE_RE.match(lines[i]) and _VOLUME_LINE_RE.match(lines[i + 1]):
             dates = _BILL_DATE_RE.findall(lines[i])
-            vols = [float(m) for m in _GB_VOL_RE.findall(lines[i + 1])]
+            vols = [
+                round(float(val.replace(",", "")) / 1000.0, 3)
+                if unit.upper() == "MB"
+                else float(val.replace(",", ""))
+                for val, unit in _GB_VOL_RE.findall(lines[i + 1])
+            ]
             if dates and len(vols) >= len(dates):
                 daily = {dates[j]: vols[j] for j in range(len(dates))}
                 week_total = (
@@ -63,7 +68,7 @@ def parse_weekly_tables(raw_pdf_text: str) -> list[dict[str, Any]]:
                 if i + 2 < len(lines) and _CHARGES_LINE_RE.match(lines[i + 2]):
                     nums = _NUM_RE.findall(lines[i + 2])
                     if nums:
-                        charges = float(nums[-1])
+                        charges = float(nums[-1].replace(",", ""))
                 weeks.append(
                     {
                         "period": f"{dates[0]} to {dates[-1]}",
@@ -92,7 +97,7 @@ def check_bill_math(
         )
 
     tol_gb = max(10.0, summary_data_gb * 0.03)
-    if summary_data_gb > 0 and abs(daily_sum_gb - summary_data_gb) > tol_gb:
+    if (summary_data_gb > 0 or daily_sum_gb > 0) and abs(daily_sum_gb - summary_data_gb) > tol_gb:
         warnings.append(
             f"Daily sum ({daily_sum_gb:.2f} GB) vs summary ({summary_data_gb:.2f} GB) "
             f"exceeds {tol_gb:.2f} GB tolerance"

@@ -83,3 +83,14 @@ Documented issues observed during development, deployment, and backfill testing 
   - Updated `data_volume_gb` extraction to accept any positive decimal `([\d,]+\.\d{1,3})\s*GB` inside the `Total Usage Summary` block (skipping `0.000 GB` and integer FUP limits like `3300 GB`), with row-ordered and pre-weekly fallbacks.
   - Added column-interleaved `SGST`/`CGST` tax-pair matching, positive-only taxable-row filtering, date-anchored Platform Plan Charges fallback, `a + b ≈ c` payable guards, `240`-char `Base Monthly Rental` lookup, and `Payment in the Billing Period` fallbacks for `payment_received` and unspaced `transaction_mode`.
   - Verified live under an actual FreeLLMAPI rate-limit cooldown (`exec=74`/`exec=73`: `Validate & Redact` finished in `0.11s`, full Telegram -> BigQuery -> Sheets auto-save succeeded in `28.2s` with zero math warnings and `0` leftover files in `/home/node/.n8n/storage`).
+
+## 12. Pre-LLM PII Exposure, `Itemised Usage` Glued Totals & Edge-Case Audit
+
+- **Issues Found During Deep Audit:**
+  1. **Unspaced `Data Total<count>` bypassed stripping:** `Structure Bill JSON` used `(?=Data\s+Total\s+\d+)`, leaving all itemised session rows inside the prompt when `pdf-parse` emitted `Data Total32` without a space.
+  2. **Pre-LLM header PII & schema exposure:** Subscriber name, email, phone/Jio number, Account Number, and masked/full Aadhaar appeared in `Bill Text:` before calling FreeLLMAPI (Aadhaar was only scrubbed *after* the LLM returned), and `aadhaar_number` remained in `Structured Output Parser`.
+  3. **Secondary parser/SQL/HTML edge cases:** Glued GST pairs (`9.459.45`), interstate `IGST`, glued `Data Total32`, daily usage rows with `MB` units / thousands commas / single-digit days, `check_bill_math` skipping warnings when `summary_data_gb == 0` in `bill_parser.py`, unescaped CR/LF in BigQuery `escSqlStr`, and unescaped `&`/`<`/`>` in Telegram HTML messages (`file_name`, `plan_code`, `error.message`).
+- **Fix:**
+  - Updated `Structure Bill JSON` to strip up to `Data\s+Total\s*\d+` and scrub email, phone/Jio numbers (without eating `Statement No.`), Account Number, masked/full Aadhaar, and salutation/name lines before calling FreeLLMAPI; dropped `aadhaar_number` from `Structured Output Parser` while keeping `[Aadhaar Redacted]` defense-in-depth inside `Validate & Redact`.
+  - Updated `Validate & Redact` and [`src/datausage/bill_parser.py`](../src/datausage/bill_parser.py) for glued GST, `IGST`, `Data Total\s*`, `MB -> GB` conversion, commas, single-digit dates, and `summary_data_gb == 0` math warnings.
+  - Hardened `escSqlStr` against CR/LF in `Transform & Build SQL` and HTML-escaped dynamic strings in `Send Processing Status`, `Reply Invalid Attachment`, `Edit Success Receipt`, and `Notify Owner on Error`.
