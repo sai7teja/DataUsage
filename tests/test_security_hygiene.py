@@ -63,7 +63,7 @@ def test_repo_contains_no_tokens_keys_or_live_ips() -> None:
     for path in REPO_ROOT.rglob("*"):
         if not path.is_file() or path.resolve() in skip_files:
             continue
-        if any(part in skip_dirs for part in path.parts):
+        if any(part in skip_dirs or part.endswith(".egg-info") for part in path.parts):
             continue
         if path.suffix in {".png", ".jpg", ".ico"}:
             continue
