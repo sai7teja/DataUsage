@@ -98,7 +98,7 @@ DataUsage/
 2. **Telegram Bot:** Create a private bot with [@BotFather](https://t.me/BotFather) and apply recommended hardening:
    - `/setjoingroups` -> `Disable`
    - `/setprivacy` -> `Enable`
-   - `/setcommands` -> `latest - Recent JioFiber bills` and `help - Usage guide`
+   - `/setcommands` -> `latest`, `compare`, `month`, `top`, `year`, `plan`, `spark`, `health`, `help`
 3. **LLM Endpoint:** An OpenAI-compatible chat endpoint + API key supporting long context JSON extraction (configured in n8n as an `openAiApi` credential).
 4. **Kubernetes / Container Host:** A running Kubernetes cluster (e.g., K3s behind Traefik TLS Ingress) or Docker host exposing HTTPS webhooks for Telegram.
 
@@ -154,7 +154,15 @@ Import order into n8n:
 In a private Telegram chat with your bot:
 - Send `/help` to verify connectivity and command menu.
 - Upload any **JioFiber PDF statement** (sent as a File/Document, `<= 15 MB`). The bot replies with a status message, extracts billing + daily tables in ~25s, checks math & duplicates, asks for confirmation if needed, syncs BigQuery + Google Sheets, and edits the status message into a concise summary receipt.
-- Send `/latest` (or `/stats`) at any time to view your 6 most recently stored billing cycles from BigQuery.
+- Send `/latest` (or `/stats`) at any time to view your 6 most recently stored billing cycles from BigQuery — complete with inline drill-down buttons (`Latest`, `Compare`, `Peaks`, `Year`, `Plan Fit`, `Sparkline`, `Health`). Synced receipts also include `Daily Sparkline` and `Compare` buttons.
+- Additional zero-LLM instant commands (`<1s` BigQuery `SELECT`-only, regex-validated):
+  - `/compare` (or `/diff`) — Latest 2 cycles side-by-side (`GB +/-%`, `₹ +/-`, `cost/GB`, `peak day`).
+  - `/month <MMM-YYYY>` (e.g., `/month DEC-2026` or `/month 2026-12`) — Single-cycle breakdown with connectivity/platform tax split.
+  - `/top` (or `/peaks`) — Top 5 heaviest usage days ever + weekday vs weekend average.
+  - `/year` — Yearly TB, total spend, avg cost/GB & max FUP%.
+  - `/plan` — Plan-fit check against the `3,300 GB` FUP cap over the last 6 cycles.
+  - `/spark [stmt]` — Daily usage Unicode sparkline + top 5 days for a cycle.
+  - `/health` — Row counts, latest cycle age, last sync timestamp & unresolved math warnings.
 
 ---
 

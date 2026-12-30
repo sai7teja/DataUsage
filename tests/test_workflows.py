@@ -41,7 +41,7 @@ def test_workflow_templates_pass_all_invariants() -> None:
 
     assert validate_workflow_invariants(bot, require_templated=True) == []
     assert validate_workflow_invariants(sub, require_templated=True) == []
-    assert len(bot["nodes"]) == 34
+    assert len(bot["nodes"]) == 37
     assert len(sub["nodes"]) == 9
 
     sub_nodes = {n["name"]: n for n in sub["nodes"]}
@@ -338,3 +338,14 @@ def test_bot_sql_newline_and_html_escaping_guards() -> None:
     ):
         text = nodes[name]["parameters"]["text"]
         assert "&amp;" in text and "&lt;" in text and "&gt;" in text
+
+    analytics_js = nodes["Parse Analytics Intent"]["parameters"]["jsCode"]
+    assert "`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills`" in analytics_js
+    assert "`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_daily_usage`" in analytics_js
+    for action in ("compare", "top", "year", "plan", "health", "month", "spark"):
+        assert f"'{action}'" in analytics_js
+    stats_reply = nodes["Send Stats Reply"]["parameters"]
+    assert stats_reply["replyMarkup"] == "inlineKeyboard"
+    assert len(stats_reply["inlineKeyboard"]["rows"]) == 3
+    receipt_reply = nodes["Edit Success Receipt"]["parameters"]
+    assert receipt_reply["replyMarkup"] == "inlineKeyboard"

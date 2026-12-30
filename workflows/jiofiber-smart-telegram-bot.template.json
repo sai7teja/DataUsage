@@ -13,7 +13,8 @@
       ],
       "parameters": {
         "updates": [
-          "message"
+          "message",
+          "callback_query"
         ],
         "additionalFields": {
           "download": false,
@@ -40,50 +41,50 @@
       ],
       "parameters": {
         "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose",
-            "version": 2
-          },
           "combinator": "and",
           "conditions": [
             {
               "id": "check-from-id",
-              "leftValue": "={{ Number($json.message?.from?.id || 0) }}",
+              "leftValue": "={{ Number($json.message?.from?.id ?? $json.callback_query?.from?.id ?? 0) }}",
               "operator": {
-                "type": "number",
-                "operation": "equals"
+                "operation": "equals",
+                "type": "number"
               },
               "rightValue": "__OWNER_TELEGRAM_ID_NUM__"
             },
             {
               "id": "check-chat-id",
-              "leftValue": "={{ Number($json.message?.chat?.id || 0) }}",
+              "leftValue": "={{ Number($json.message?.chat?.id ?? $json.callback_query?.message?.chat?.id ?? 0) }}",
               "operator": {
-                "type": "number",
-                "operation": "equals"
+                "operation": "equals",
+                "type": "number"
               },
               "rightValue": "__OWNER_TELEGRAM_ID_NUM__"
             },
             {
               "id": "check-private-chat",
-              "leftValue": "={{ $json.message?.chat?.type || \"\" }}",
+              "leftValue": "={{ $json.message?.chat?.type ?? $json.callback_query?.message?.chat?.type ?? \"\" }}",
               "operator": {
-                "type": "string",
-                "operation": "equals"
+                "operation": "equals",
+                "type": "string"
               },
               "rightValue": "private"
             },
             {
               "id": "check-not-bot",
-              "leftValue": "={{ Boolean($json.message?.from?.is_bot) }}",
+              "leftValue": "={{ Boolean($json.message ? $json.message?.from?.is_bot : $json.callback_query?.from?.is_bot) }}",
               "operator": {
-                "type": "boolean",
-                "operation": "false"
+                "operation": "false",
+                "type": "boolean"
               }
             }
-          ]
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
         }
       }
     },
@@ -97,81 +98,90 @@
         260
       ],
       "parameters": {
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unsupported"
+        },
         "rules": {
           "values": [
             {
-              "outputKey": "pdf_document",
               "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
                 "combinator": "and",
                 "conditions": [
                   {
                     "id": "has-document",
                     "leftValue": "={{ $json.message?.document?.file_id || \"\" }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "notEmpty"
+                      "operation": "notEmpty",
+                      "type": "string"
                     }
                   }
-                ]
-              }
-            },
-            {
-              "outputKey": "command_latest",
-              "conditions": {
+                ],
                 "options": {
-                  "caseSensitive": false,
+                  "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
-                "combinator": "and",
+                }
+              },
+              "outputKey": "pdf_document"
+            },
+            {
+              "conditions": {
+                "combinator": "or",
                 "conditions": [
                   {
-                    "id": "cmd-latest",
+                    "id": "cmd-analytics",
                     "leftValue": "={{ ($json.message?.text || \"\").trim() }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "regex"
+                      "operation": "regex",
+                      "type": "string"
                     },
-                    "rightValue": "^\\/(latest|stats|summary)\\b"
+                    "rightValue": "^\\/(latest|stats|summary|compare|diff|top|peaks|year|plan|health|spark|month)\\b"
+                  },
+                  {
+                    "id": "cb-analytics",
+                    "leftValue": "={{ String($json.callback_query?.data || \"\") }}",
+                    "operator": {
+                      "operation": "regex",
+                      "type": "string"
+                    },
+                    "rightValue": "^jf:(latest|compare|top|year|plan|health|spark)(:[A-Za-z0-9_-]{3,40})?$"
                   }
-                ]
-              }
-            },
-            {
-              "outputKey": "command_help",
-              "conditions": {
+                ],
                 "options": {
                   "caseSensitive": false,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "command_analytics"
+            },
+            {
+              "conditions": {
                 "combinator": "and",
                 "conditions": [
                   {
                     "id": "cmd-help",
                     "leftValue": "={{ ($json.message?.text || \"\").trim() }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "regex"
+                      "operation": "regex",
+                      "type": "string"
                     },
                     "rightValue": "^\\/(start|help)\\b"
                   }
-                ]
-              }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "command_help"
             }
           ]
-        },
-        "options": {
-          "fallbackOutput": "extra",
-          "renameFallbackOutput": "Unsupported"
         }
       }
     },
@@ -572,69 +582,89 @@
       }
     },
     {
-      "id": "e58439b6-25da-4ae3-a24e-a75d9e197182",
-      "name": "Query Recent Bills",
-      "type": "n8n-nodes-base.googleBigQuery",
-      "typeVersion": 2.2,
-      "position": [
-        -660,
-        340
-      ],
-      "parameters": {
-        "authentication": "serviceAccount",
-        "resource": "database",
-        "operation": "executeQuery",
-        "projectId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "__GCP_PROJECT_ID__"
-        },
-        "sqlQuery": "SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, plan_code, data_volume_gb, fup_utilization_pct, total_amount_payable_inr, effective_cost_per_gb_inr FROM `__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills` ORDER BY usage_to DESC LIMIT 6",
-        "options": {
-          "location": "US",
-          "returnAsNumbers": true
-        }
-      },
-      "alwaysOutputData": true,
-      "credentials": {
-        "googleApi": {
-          "id": "__GCP_SA_CRED_ID__",
-          "name": "__GCP_SA_CRED_NAME__"
-        }
-      }
-    },
-    {
-      "id": "fab17e1b-cb2b-46b3-b417-bd375652024c",
-      "name": "Format Stats Message",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -420,
-        340
-      ],
-      "parameters": {
-        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.statement_number);\nconst chatId = String($('Telegram Trigger').first().json.message.chat.id);\nif (rows.length === 0) {\n  return [{ json: { chatId, text: '📭 <b>No JioFiber bills logged yet.</b>\\nSend me any JioFiber PDF bill (as a File/Document) to extract & sync to Google Sheets + BigQuery.' } }];\n}\nconst lines = rows.map((r, idx) => `${idx === 0 ? '🟢' : '▫️'} <b>${r.bill_month}</b> (#${r.statement_number}): <b>${r.data_volume_gb} GB</b> (${r.fup_utilization_pct}% FUP) | <b>₹${r.total_amount_payable_inr}</b> (₹${r.effective_cost_per_gb_inr}/GB)`);\nconst totalGb = rows.reduce((s, r) => s + Number(r.data_volume_gb || 0), 0).toFixed(2);\nconst totalInr = rows.reduce((s, r) => s + Number(r.total_amount_payable_inr || 0), 0).toFixed(2);\nreturn [{ json: { chatId, text: ['📊 <b>Recent JioFiber Bills</b>', '', ...lines, '', `Total (${rows.length} bills): <b>${totalGb} GB</b> | <b>₹${totalInr}</b>`].join('\\n') } }];"
-      }
-    },
-    {
       "id": "841919e3-8750-4503-bd63-f44257d057ab",
       "name": "Send Stats Reply",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        -200,
+        420,
         340
       ],
       "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "={{ $json.chatId }}",
-        "text": "={{ $json.text }}",
         "additionalFields": {
-          "parse_mode": "HTML",
           "appendAttribution": false,
-          "disable_web_page_preview": true
-        }
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Format Analytics Reply\").first().json.chatId }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:latest"
+                    },
+                    "text": "📊 Latest"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:compare"
+                    },
+                    "text": "⚖️ Compare"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:top"
+                    },
+                    "text": "🔥 Peaks"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:year"
+                    },
+                    "text": "📅 Year"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:plan"
+                    },
+                    "text": "💡 Plan Fit"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:spark"
+                    },
+                    "text": "📈 Sparkline"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:health"
+                    },
+                    "text": "🩺 Health"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "operation": "sendMessage",
+        "replyMarkup": "inlineKeyboard",
+        "resource": "message",
+        "text": "={{ $(\"Format Analytics Reply\").first().json.text }}"
       },
       "webhookId": "b9754e84-c3cd-4ae3-91aa-95a133be4304",
       "credentials": {
@@ -657,7 +687,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ String($json.message.chat.id) }}",
-        "text": "👋 <b>JioFiber Smart Bot</b>\n\nSend any <b>JioFiber PDF statement</b> (upload as File/Document) to:\n1️⃣ Extract complete bill & daily usage JSON via FreeLLMAPI\n2️⃣ Check invoice & usage math + duplicate statement guard\n3️⃣ Sync idempotently to <b>Google Sheets</b> & <b>BigQuery</b>\n\nCommands:\n• /latest — Show up to 6 most recent stored bills\n• /help — Show this message",
+        "text": "👋 <b>JioFiber Smart Bot</b>\n\nSend any <b>JioFiber PDF statement</b> (upload as File/Document) to:\n1️⃣ Extract complete bill & daily usage JSON via FreeLLMAPI\n2️⃣ Check invoice & usage math + duplicate statement guard\n3️⃣ Sync idempotently to <b>Google Sheets</b> & <b>BigQuery</b>\n\n<b>Instant Commands (no LLM, &lt;1s):</b>\n• /latest — Up to 6 most recent bills\n• /compare — Latest 2 cycles side-by-side\n• /month &lt;MMM-YYYY&gt; — Single-cycle breakdown (e.g. /month DEC-2026)\n• /top — Top 5 peak days & weekday vs weekend avg\n• /year — Yearly TB, spend & FUP% roll-up\n• /plan — Plan-fit check vs 3,300 GB FUP\n• /spark [stmt] — Daily usage sparkline & top 5 days\n• /health — Sync age, row counts & warnings\n• /help — Show this message",
         "additionalFields": {
           "parse_mode": "HTML",
           "appendAttribution": false
@@ -684,7 +714,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ String($json.message.chat.id) }}",
-        "text": "📎 Please upload a <b>JioFiber PDF bill as a File/Document</b>, or use /latest or /help.",
+        "text": "📎 Upload a <b>JioFiber PDF bill as a File/Document</b>, or use /latest, /compare, /month, /top, /year, /plan, /spark, /health, or /help.",
         "additionalFields": {
           "parse_mode": "HTML",
           "appendAttribution": false
@@ -893,6 +923,29 @@
         "additionalFields": {
           "parse_mode": "HTML",
           "disable_web_page_preview": true
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "={{ \"jf:spark:\" + $(\"Evaluate Duplicate or Warning\").first().json.statement_number }}"
+                    },
+                    "text": "📈 Daily Sparkline"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "jf:compare"
+                    },
+                    "text": "⚖️ Compare"
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
       "executeOnce": true,
@@ -1003,6 +1056,126 @@
           "name": "__GCP_SA_CRED_NAME__"
         }
       }
+    },
+    {
+      "id": "3eede91d-c3e6-4423-aebf-c1cdbaa07fc6",
+      "name": "Parse Analytics Intent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const TBL_B = '`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_bills`';\nconst TBL_D = '`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_daily_usage`';\nconst cq = $json.callback_query;\nconst msg = $json.message;\nconst isCallback = Boolean(cq);\nconst chatId = String(isCallback ? cq.message.chat.id : msg.chat.id);\nconst queryId = isCallback ? String(cq.id) : '';\nlet action = 'latest';\nlet arg = '';\nif (isCallback) {\n  const parts = String(cq.data || '').split(':');\n  action = String(parts[1] || 'latest').toLowerCase();\n  arg = String(parts[2] || '').trim();\n} else {\n  const raw = String(msg.text || '').trim();\n  const parts = raw.split(/\\s+/);\n  const cmd = String(parts[0] || '').toLowerCase().replace(/^\\/+/, '').split('@')[0];\n  arg = String(parts[1] || '').trim();\n  if (cmd === 'stats' || cmd === 'summary' || cmd === 'latest') action = 'latest';\n  else if (cmd === 'diff' || cmd === 'compare') action = 'compare';\n  else if (cmd === 'peaks' || cmd === 'top') action = 'top';\n  else if (cmd === 'year' || cmd === 'plan' || cmd === 'health' || cmd === 'spark' || cmd === 'month') action = cmd;\n}\nlet sqlQuery = '';\nif (action === 'compare') {\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, data_volume_gb, fup_utilization_pct, total_amount_payable_inr, effective_cost_per_gb_inr, avg_daily_gb, CAST(peak_day_date AS STRING) AS peak_day_date, peak_day_gb, connectivity_payable_inr, platform_payable_inr FROM ${TBL_B} ORDER BY usage_to DESC LIMIT 2) t`;\n} else if (action === 'top') {\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (WITH ranked AS (SELECT CAST(usage_date AS STRING) AS usage_date, data_gb, FORMAT_DATE('%a', usage_date) AS dow FROM ${TBL_D} ORDER BY data_gb DESC LIMIT 5), split AS (SELECT ROUND(AVG(IF(EXTRACT(DAYOFWEEK FROM usage_date) IN (1, 7), data_gb, NULL)), 2) AS weekend_avg_gb, ROUND(AVG(IF(EXTRACT(DAYOFWEEK FROM usage_date) NOT IN (1, 7), data_gb, NULL)), 2) AS weekday_avg_gb, COUNT(1) AS total_days FROM ${TBL_D}) SELECT (SELECT ARRAY_AGG(STRUCT(usage_date, data_gb, dow)) FROM ranked) AS top_days, weekend_avg_gb, weekday_avg_gb, total_days FROM split) t`;\n} else if (action === 'year') {\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT FORMAT_DATE('%Y', COALESCE(usage_to, statement_date)) AS yr, COUNT(1) AS bills, ROUND(SUM(data_volume_gb), 2) AS total_gb, ROUND(AVG(data_volume_gb), 2) AS avg_gb, ROUND(SUM(total_amount_payable_inr), 2) AS total_inr, ROUND(AVG(effective_cost_per_gb_inr), 2) AS avg_cost_per_gb, ROUND(MAX(fup_utilization_pct), 1) AS max_fup_pct, ROUND(MIN(data_volume_gb), 2) AS min_gb, ROUND(MAX(data_volume_gb), 2) AS max_gb FROM ${TBL_B} GROUP BY yr ORDER BY yr DESC LIMIT 5) t`;\n} else if (action === 'plan') {\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT bill_month, plan_code, data_volume_gb, fup_threshold_gb, fup_utilization_pct, base_monthly_rental_inr, total_amount_payable_inr, effective_cost_per_gb_inr, avg_daily_gb, peak_day_gb FROM ${TBL_B} ORDER BY usage_to DESC LIMIT 6) t`;\n} else if (action === 'health') {\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT (SELECT COUNT(1) FROM ${TBL_B}) AS bill_count, (SELECT COUNT(1) FROM ${TBL_D}) AS daily_count, (SELECT COUNTIF(math_warning IS NOT NULL AND math_warning != '') FROM ${TBL_B}) AS warning_count, (SELECT CAST(MAX(usage_to) AS STRING) FROM ${TBL_B}) AS latest_usage_to, (SELECT MAX(bill_month) FROM ${TBL_B} WHERE usage_to = (SELECT MAX(usage_to) FROM ${TBL_B})) AS latest_month, (SELECT CAST(MAX(ingested_at) AS STRING) FROM ${TBL_B}) AS last_ingested_at, DATE_DIFF(CURRENT_DATE('Asia/Kolkata'), (SELECT MAX(usage_to) FROM ${TBL_B}), DAY) AS days_since_cycle_end) t`;\n} else if (action === 'month') {\n  const upper = arg.toUpperCase();\n  if (/^[A-Z]{3}-\\d{4}$/.test(upper)) {\n    sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, CAST(due_date AS STRING) AS due_date, plan_code, base_monthly_rental_inr, connectivity_payable_inr, connectivity_tax_inr, platform_payable_inr, platform_tax_inr, total_amount_payable_inr, payment_mode, data_volume_gb, daily_sum_gb, fup_threshold_gb, fup_utilization_pct, effective_cost_per_gb_inr, avg_daily_gb, CAST(peak_day_date AS STRING) AS peak_day_date, peak_day_gb, session_count, math_warning FROM ${TBL_B} WHERE UPPER(bill_month) = '${upper}' ORDER BY usage_to DESC LIMIT 1) t`;\n  } else if (/^\\d{4}-\\d{2}$/.test(arg)) {\n    sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, CAST(due_date AS STRING) AS due_date, plan_code, base_monthly_rental_inr, connectivity_payable_inr, connectivity_tax_inr, platform_payable_inr, platform_tax_inr, total_amount_payable_inr, payment_mode, data_volume_gb, daily_sum_gb, fup_threshold_gb, fup_utilization_pct, effective_cost_per_gb_inr, avg_daily_gb, CAST(peak_day_date AS STRING) AS peak_day_date, peak_day_gb, session_count, math_warning FROM ${TBL_B} WHERE FORMAT_DATE('%Y-%m', usage_to) = '${arg}' ORDER BY usage_to DESC LIMIT 1) t`;\n  } else if (/^[A-Za-z0-9_-]{3,40}$/.test(arg)) {\n    sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, CAST(due_date AS STRING) AS due_date, plan_code, base_monthly_rental_inr, connectivity_payable_inr, connectivity_tax_inr, platform_payable_inr, platform_tax_inr, total_amount_payable_inr, payment_mode, data_volume_gb, daily_sum_gb, fup_threshold_gb, fup_utilization_pct, effective_cost_per_gb_inr, avg_daily_gb, CAST(peak_day_date AS STRING) AS peak_day_date, peak_day_gb, session_count, math_warning FROM ${TBL_B} WHERE statement_number = '${arg}' ORDER BY usage_to DESC LIMIT 1) t`;\n  } else {\n    sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, CAST(due_date AS STRING) AS due_date, plan_code, base_monthly_rental_inr, connectivity_payable_inr, connectivity_tax_inr, platform_payable_inr, platform_tax_inr, total_amount_payable_inr, payment_mode, data_volume_gb, daily_sum_gb, fup_threshold_gb, fup_utilization_pct, effective_cost_per_gb_inr, avg_daily_gb, CAST(peak_day_date AS STRING) AS peak_day_date, peak_day_gb, session_count, math_warning FROM ${TBL_B} ORDER BY usage_to DESC LIMIT 1) t`;\n  }\n} else if (action === 'spark') {\n  const safeStmt = /^[A-Za-z0-9_-]{3,40}$/.test(arg) ? `'${arg}'` : `(SELECT statement_number FROM ${TBL_B} ORDER BY usage_to DESC LIMIT 1)`;\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT b.statement_number, b.bill_month, b.data_volume_gb, b.avg_daily_gb, (SELECT ARRAY_AGG(STRUCT(CAST(d.usage_date AS STRING) AS d, d.data_gb AS gb) ORDER BY d.usage_date ASC) FROM ${TBL_D} d WHERE d.statement_number = b.statement_number) AS days FROM ${TBL_B} b WHERE b.statement_number = ${safeStmt} LIMIT 1) t`;\n} else {\n  action = 'latest';\n  sqlQuery = `SELECT TO_JSON_STRING(t) AS payload FROM (SELECT statement_number, bill_month, CAST(usage_from AS STRING) AS usage_from, CAST(usage_to AS STRING) AS usage_to, plan_code, data_volume_gb, fup_utilization_pct, fup_threshold_gb, total_amount_payable_inr, effective_cost_per_gb_inr, math_warning FROM ${TBL_B} ORDER BY usage_to DESC LIMIT 6) t`;\n}\nreturn [{ json: { chatId, isCallback, queryId, action, arg, sqlQuery } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "190d4cec-c339-4c3b-9621-57391bed5fee",
+      "name": "Query Analytics Data",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.2,
+      "position": [
+        -460,
+        340
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "executeQuery",
+        "options": {
+          "location": "US",
+          "returnAsNumbers": false
+        },
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "__GCP_PROJECT_ID__"
+        },
+        "resource": "database",
+        "sqlQuery": "{{ $json.sqlQuery }}"
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "__GCP_SA_CRED_ID__",
+          "name": "__GCP_SA_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "id": "cd4a2910-7e7d-475a-9daf-c4479f976889",
+      "name": "Format Analytics Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        340
+      ],
+      "parameters": {
+        "jsCode": "function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }\nfunction num(v, d = 0) { const n = Number(v); return Number.isFinite(n) ? n : d; }\nfunction signed(v, unit = '', dec = 1) { const n = num(v); const sign = n > 0 ? '+' : ''; return `${sign}${n.toFixed(dec)}${unit}`; }\nfunction sparkline(vals) {\n  const blocks = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];\n  const max = Math.max(...vals, 0.001);\n  return vals.map(v => blocks[Math.min(7, Math.floor((Math.max(0, v) / max) * 7.99))]).join('');\n}\nconst ctx = $('Parse Analytics Intent').first().json;\nconst rows = $input.all()\n  .map(i => i.json && i.json.payload)\n  .filter(Boolean)\n  .map(p => { try { return JSON.parse(String(p)); } catch (_) { return null; } })\n  .filter(Boolean);\nlet text = '';\nlet toast = 'Loaded';\nif (rows.length === 0) {\n  text = ctx.action === 'month' && ctx.arg\n    ? `📭 No bill found matching <code>${esc(ctx.arg)}</code>.\\nTry <code>/month DEC-2026</code> or <code>/month 2026-12</code>.`\n    : '📭 <b>No JioFiber bills logged yet.</b>\\nSend me any JioFiber PDF bill (as a File/Document) to sync to Google Sheets + BigQuery.';\n  toast = 'No data found';\n} else if (ctx.action === 'latest') {\n  const lines = rows.map((r, idx) => `${idx === 0 ? '🟢' : '▫️'} <b>${esc(r.bill_month)}</b> (#${esc(r.statement_number)}): <b>${num(r.data_volume_gb)} GB</b> (${num(r.fup_utilization_pct)}% FUP) | <b>₹${num(r.total_amount_payable_inr)}</b> (₹${num(r.effective_cost_per_gb_inr)}/GB)${r.math_warning ? ' ⚠️' : ''}`);\n  const totalGb = rows.reduce((s, r) => s + num(r.data_volume_gb), 0).toFixed(2);\n  const totalInr = rows.reduce((s, r) => s + num(r.total_amount_payable_inr), 0).toFixed(2);\n  text = ['📊 <b>Recent JioFiber Bills</b>', '', ...lines, '', `Total (${rows.length} bills): <b>${totalGb} GB</b> | <b>₹${totalInr}</b>`].join('\\n');\n  toast = `${rows.length} recent bills`;\n} else if (ctx.action === 'compare') {\n  if (rows.length < 2) {\n    text = 'ℹ️ Need at least 2 stored bills to compare. Upload one more PDF statement first.';\n  } else {\n    const cur = rows[0];\n    const prev = rows[1];\n    const gbDelta = num(cur.data_volume_gb) - num(prev.data_volume_gb);\n    const gbPct = num(prev.data_volume_gb) > 0 ? (gbDelta / num(prev.data_volume_gb)) * 100 : 0;\n    const inrDelta = num(cur.total_amount_payable_inr) - num(prev.total_amount_payable_inr);\n    const cpgDelta = num(cur.effective_cost_per_gb_inr) - num(prev.effective_cost_per_gb_inr);\n    const avgDelta = num(cur.avg_daily_gb) - num(prev.avg_daily_gb);\n    text = [\n      `⚖️ <b>Cycle Comparison: ${esc(cur.bill_month)} vs ${esc(prev.bill_month)}</b>`,\n      '',\n      `📊 Usage: <b>${num(cur.data_volume_gb)} GB</b> vs ${num(prev.data_volume_gb)} GB (<b>${signed(gbDelta, ' GB', 2)}</b>, ${signed(gbPct, '%', 1)})`,\n      `📶 FUP: <b>${num(cur.fup_utilization_pct)}%</b> vs ${num(prev.fup_utilization_pct)}%`,\n      `💰 Payable: <b>₹${num(cur.total_amount_payable_inr)}</b> vs ₹${num(prev.total_amount_payable_inr)} (<b>${signed(inrDelta, ' ₹', 2)}</b>)`,\n      `💸 Cost/GB: <b>₹${num(cur.effective_cost_per_gb_inr)}</b> vs ₹${num(prev.effective_cost_per_gb_inr)} (${signed(cpgDelta, ' ₹', 2)})`,\n      `📆 Avg/Day: <b>${num(cur.avg_daily_gb)} GB</b> vs ${num(prev.avg_daily_gb)} GB (${signed(avgDelta, ' GB', 2)})`,\n      `🔥 Peak Day: <b>${esc(cur.peak_day_date || 'N/A')}</b> (${num(cur.peak_day_gb)} GB) vs ${esc(prev.peak_day_date || 'N/A')} (${num(prev.peak_day_gb)} GB)`,\n    ].join('\\n');\n  }\n  toast = 'Comparison ready';\n} else if (ctx.action === 'top') {\n  const d = rows[0];\n  const top = Array.isArray(d.top_days) ? d.top_days : [];\n  const topLines = top.map((x, idx) => `${idx + 1}. <b>${esc(x.usage_date)}</b> (${esc(x.dow)}): <b>${num(x.data_gb).toFixed(2)} GB</b>`);\n  const wd = num(d.weekday_avg_gb);\n  const we = num(d.weekend_avg_gb);\n  const tilt = wd > 0 ? (we > wd ? `Weekend is <b>${(((we - wd) / wd) * 100).toFixed(1)}%</b> heavier` : `Weekday is <b>${(((wd - we) / we) * 100).toFixed(1)}%</b> heavier`) : '';\n  text = [\n    `🔥 <b>Peak Usage Days</b> (${num(d.total_days)} tracked days)`,\n    '',\n    ...topLines,\n    '',\n    `📅 Weekday avg: <b>${wd.toFixed(2)} GB/day</b>`,\n    `🎉 Weekend avg: <b>${we.toFixed(2)} GB/day</b>`,\n    tilt,\n  ].filter(Boolean).join('\\n');\n  toast = 'Peak days loaded';\n} else if (ctx.action === 'year') {\n  const lines = rows.map(r => `• <b>${esc(r.yr)}</b> (${num(r.bills)} bills): <b>${(num(r.total_gb) / 1024).toFixed(2)} TB</b> (${num(r.avg_gb)} GB/mo) · <b>₹${num(r.total_inr)}</b> · avg ₹${num(r.avg_cost_per_gb)}/GB · max FUP ${num(r.max_fup_pct)}%`);\n  text = ['📅 <b>Yearly JioFiber Roll-Up</b>', '', ...lines].join('\\n');\n  toast = 'Yearly summary';\n} else if (ctx.action === 'plan') {\n  const maxGb = Math.max(...rows.map(r => num(r.data_volume_gb)));\n  const maxFup = Math.max(...rows.map(r => num(r.fup_utilization_pct)));\n  const avgGb = rows.reduce((s, r) => s + num(r.data_volume_gb), 0) / rows.length;\n  const avgBill = rows.reduce((s, r) => s + num(r.total_amount_payable_inr), 0) / rows.length;\n  const avgCpg = rows.reduce((s, r) => s + num(r.effective_cost_per_gb_inr), 0) / rows.length;\n  const fupCap = num(rows[0].fup_threshold_gb, 3300) || 3300;\n  let advice = '✅ Comfortable headroom below FUP — current tier fits well.';\n  if (maxFup >= 90) advice = '🚨 Approaching FUP ceiling (≥90%) — monitor peak months closely.';\n  else if (maxFup >= 75) advice = '⚠️ Peak usage crossed 75% of FUP — worth watching heavy download months.';\n  else if (maxFup < 25) advice = '💡 Using under 25% of FUP — speed/OTT benefits matter more than quota headroom.';\n  text = [\n    `💡 <b>Plan-Fit Check</b> (last ${rows.length} cycles)`,\n    '',\n    `📦 Latest Plan: <code>${esc(rows[0].plan_code || 'N/A')}</code> (base ₹${num(rows[0].base_monthly_rental_inr)})`,\n    `📊 Avg / Peak: <b>${avgGb.toFixed(1)} GB</b> / <b>${maxGb.toFixed(1)} GB</b> of ${fupCap} GB`,\n    `📈 Peak FUP: <b>${maxFup.toFixed(1)}%</b>`,\n    `💰 Avg Bill: <b>₹${avgBill.toFixed(2)}</b> (avg ₹${avgCpg.toFixed(2)}/GB)`,\n    '',\n    advice,\n  ].join('\\n');\n  toast = 'Plan check ready';\n} else if (ctx.action === 'health') {\n  const h = rows[0];\n  const age = h.days_since_cycle_end == null ? 'n/a' : `${num(h.days_since_cycle_end)}d ago`;\n  const warnCount = num(h.warning_count);\n  text = [\n    '🩺 <b>JioFiber Pipeline Health</b>',\n    '',\n    `🗄 Bills stored: <b>${num(h.bill_count)}</b>`,\n    `📆 Daily rows: <b>${num(h.daily_count)}</b>`,\n    `🗓 Latest cycle: <b>${esc(h.latest_month || 'N/A')}</b> (ended ${esc(h.latest_usage_to || 'N/A')}, ${age})`,\n    `⚠️ Math warnings: <b>${warnCount}</b>`,\n    `⏱ Last sync: <code>${esc(String(h.last_ingested_at || 'N/A').slice(0, 19))} UTC</code>`,\n    num(h.days_since_cycle_end) > 35 ? '\\n💡 Over 35 days since last cycle — upload the newest PDF when ready.' : '\\n✅ Pipeline is up to date.',\n  ].join('\\n');\n  toast = 'Health OK';\n} else if (ctx.action === 'month') {\n  const r = rows[0];\n  text = [\n    `🗓 <b>${esc(r.bill_month)}</b> (Stmt #<code>${esc(r.statement_number)}</code>)`,\n    `Cycle: <b>${esc(r.usage_from)} → ${esc(r.usage_to)}</b> | Due: <b>${esc(r.due_date || 'N/A')}</b>`,\n    `Plan: <code>${esc(r.plan_code || 'N/A')}</code> (base ₹${num(r.base_monthly_rental_inr)})`,\n    '',\n    `📊 Usage: <b>${num(r.data_volume_gb)} GB</b> / ${num(r.fup_threshold_gb)} GB (<b>${num(r.fup_utilization_pct)}%</b>)`,\n    `🧮 Daily sum: ${num(r.daily_sum_gb)} GB | Avg: ${num(r.avg_daily_gb)} GB/day | Sessions: ${num(r.session_count)}`,\n    `🔥 Peak Day: <b>${esc(r.peak_day_date || 'N/A')}</b> (${num(r.peak_day_gb)} GB)`,\n    '',\n    `💰 Payable: <b>₹${num(r.total_amount_payable_inr)}</b> (₹${num(r.effective_cost_per_gb_inr)}/GB)`,\n    `  • Connectivity: ₹${num(r.connectivity_payable_inr)} (tax ₹${num(r.connectivity_tax_inr)})`,\n    `  • Platform: ₹${num(r.platform_payable_inr)} (tax ₹${num(r.platform_tax_inr)})`,\n    `  • Payment mode: ${esc(r.payment_mode || 'N/A')}`,\n    r.math_warning ? `\\n⚠️ <i>Warning: ${esc(r.math_warning)}</i>` : '',\n  ].filter(Boolean).join('\\n');\n  toast = `${r.bill_month} details`;\n} else if (ctx.action === 'spark') {\n  const r = rows[0];\n  const days = Array.isArray(r.days) ? r.days : [];\n  if (days.length === 0) {\n    text = `📈 No daily rows found for <b>${esc(r.bill_month)}</b> (#${esc(r.statement_number)}).`;\n  } else {\n    const vals = days.map(x => num(x.gb));\n    const line1 = sparkline(vals.slice(0, Math.min(20, vals.length)));\n    const line2 = vals.length > 20 ? sparkline(vals.slice(20)) : '';\n    const top5 = [...days].sort((a, b) => num(b.gb) - num(a.gb)).slice(0, 5)\n      .map((x, i) => `${i + 1}. <b>${esc(x.d)}</b>: ${num(x.gb).toFixed(2)} GB`);\n    text = [\n      `📈 <b>Daily Sparkline — ${esc(r.bill_month)}</b> (#${esc(r.statement_number)})`,\n      `Total: <b>${num(r.data_volume_gb)} GB</b> | Avg: <b>${num(r.avg_daily_gb)} GB/day</b> | ${days.length} days`,\n      '',\n      `<code>${line1}</code>` + (line2 ? `\\n<code>${line2}</code>` : ''),\n      `<i>(${esc(days[0].d)} → ${esc(days[days.length - 1].d)})</i>`,\n      '',\n      '<b>Top 5 Days:</b>',\n      ...top5,\n    ].join('\\n');\n  }\n  toast = 'Sparkline ready';\n}\nreturn [{ json: { chatId: ctx.chatId, isCallback: Boolean(ctx.isCallback), queryId: ctx.queryId, toast: toast.slice(0, 180), text } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8a1e7fd5-4766-42a8-88b0-37bc73b20408",
+      "name": "Is Callback Tap?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -20,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-cb",
+              "leftValue": "={{ Boolean($json.isCallback) }}",
+              "operator": {
+                "operation": "true",
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "dd8c4488-254f-409f-b69c-ab240174a167",
+      "name": "Answer Analytics Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        260
+      ],
+      "parameters": {
+        "additionalFields": {
+          "text": "={{ $json.toast }}"
+        },
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "resource": "callback"
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": "cf24d00d-0446-440d-a5e1-704fca18f558",
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
     }
   ],
   "connections": {
@@ -1039,7 +1212,7 @@
         ],
         [
           {
-            "node": "Query Recent Bills",
+            "node": "Parse Analytics Intent",
             "type": "main",
             "index": 0
           }
@@ -1224,28 +1397,6 @@
         ]
       ]
     },
-    "Query Recent Bills": {
-      "main": [
-        [
-          {
-            "node": "Format Stats Message",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Format Stats Message": {
-      "main": [
-        [
-          {
-            "node": "Send Stats Reply",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Upsert BigQuery Bill": {
       "main": [
         [
@@ -1344,6 +1495,68 @@
           }
         ]
       ]
+    },
+    "Parse Analytics Intent": {
+      "main": [
+        [
+          {
+            "node": "Query Analytics Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Analytics Data": {
+      "main": [
+        [
+          {
+            "node": "Format Analytics Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Analytics Reply": {
+      "main": [
+        [
+          {
+            "node": "Is Callback Tap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Callback Tap?": {
+      "main": [
+        [
+          {
+            "node": "Answer Analytics Callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Stats Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Analytics Callback": {
+      "main": [
+        [
+          {
+            "node": "Send Stats Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -1367,13 +1580,16 @@
     },
     {
       "id": "9add3516-5db9-4bac-a8ef-e2285a80aab7",
-      "name": "Recent Stats Command",
+      "name": "Instant Analytics & Buttons",
       "nodeNames": [
-        "Query Recent Bills",
-        "Format Stats Message",
+        "Parse Analytics Intent",
+        "Query Analytics Data",
+        "Format Analytics Reply",
+        "Is Callback Tap?",
+        "Answer Analytics Callback",
         "Send Stats Reply"
       ],
-      "description": "Handles /latest and /stats commands by reading recent bill summaries from BigQuery."
+      "description": "Handles /latest, /compare, /month, /top, /year, /plan, /spark, /health, and jf:* inline buttons via BigQuery."
     },
     {
       "id": "f838aa88-7226-43ff-8f4c-c43ed1b1df19",
