@@ -344,6 +344,7 @@ def test_bot_sql_newline_and_html_escaping_guards() -> None:
     assert "`__GCP_PROJECT_ID__.__BQ_DATASET__.jiofiber_daily_usage`" in analytics_js
     for action in ("compare", "top", "year", "plan", "health", "month", "spark"):
         assert f"'{action}'" in analytics_js
+    assert "LEFT JOIN ${TBL_D} d ON d.statement_number = b.statement_number" in analytics_js
     stats_reply = nodes["Send Stats Reply"]["parameters"]
     assert stats_reply["replyMarkup"] == "inlineKeyboard"
     assert len(stats_reply["inlineKeyboard"]["rows"]) == 3
